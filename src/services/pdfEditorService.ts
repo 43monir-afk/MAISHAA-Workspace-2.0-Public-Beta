@@ -14,7 +14,7 @@
  *  - New text uses the built-in fonts (Helvetica / Times / Courier). Non-Latin text (for example Bengali)
  *    is drawn by the browser into an image so the letters are shaped correctly; that text is not selectable.
  */
-import { PDFDocument, StandardFonts, rgb, degrees, LineCapStyle, type PDFFont } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFString, StandardFonts, rgb, degrees, LineCapStyle, type PDFFont } from 'pdf-lib';
 import * as pdfjsLib from 'pdfjs-dist';
 import { configurePdfJsWorker } from './pdfToImageService';
 import { hexToRgb } from './pdfService';
@@ -36,7 +36,20 @@ export type EditOp =
   | (OpBase & { kind: 'markup'; style: 'highlight' | 'underline' | 'strike'; x: number; y: number; w: number; h: number; color: string })
   | (OpBase & { kind: 'draw'; points: { x: number; y: number }[]; color: string; width: number })
   | (OpBase & { kind: 'shape'; shape: 'rect' | 'ellipse' | 'line' | 'arrow'; x: number; y: number; w: number; h: number; color: string; width: number; fill?: string })
+  | (OpBase & { kind: 'link'; x: number; y: number; w: number; h: number; url: string })
+  | (OpBase & { kind: 'stamp'; stamp: 'check' | 'cross'; x: number; y: number; w: number; h: number; color: string })
   | (OpBase & { kind: 'image'; x: number; y: number; w: number; h: number; bytes: Uint8Array; mime: 'image/png' | 'image/jpeg' });
+
+
+/** Only http(s), mailto and tel links are written into a PDF. Anything else (javascript:, file:, ...) is refused. */
+export function safeLinkUrl(raw: string): string | null {
+  const u = (raw || '').trim();
+  if (!u || u.length > 2000) return null;
+  if (/^https?:\/\/[^\s]+$/i.test(u)) return u;
+  if (/^mailto:[^\s]+@[^\s]+$/i.test(u)) return u;
+  if (/^tel:\+?[0-9()\-\s]{3,30}$/i.test(u)) return u;
+  return null;
+}
 
 export interface PageTextItem {
   id: string;
@@ -419,6 +432,42 @@ export async function applyEdits(bytes: Uint8Array, ops: EditOp[]): Promise<Uint
               });
             }
           }
+        }
+        break;
+      }
+
+      case 'link': {
+        // A real clickable link annotation (URI action); nothing is drawn on the page itself.
+        const url = safeLinkUrl(op.url);
+        if (!url) break;
+        const x = X(op.x), y = Y(op.y + op.h), w = op.w * box.width, h = op.h * box.height;
+        const annot = doc.context.obj({
+          Type: 'Annot',
+          Subtype: 'Link',
+          Rect: [x, y, x + w, y + h],
+          Border: [0, 0, 0],
+          A: { Type: 'Action', S: 'URI', URI: PDFString.of(url) },
+        });
+        const ref = doc.context.register(annot);
+        const existing = page.node.lookup(PDFName.of('Annots'));
+        if (existing && (existing as any).push) (existing as any).push(ref);
+        else page.node.set(PDFName.of('Annots'), doc.context.obj([ref]));
+        break;
+      }
+
+      case 'stamp': {
+        const x = X(op.x), y = Y(op.y + op.h), w = op.w * box.width, h = op.h * box.height;
+        const th = Math.max(1.5, Math.min(w, h) * 0.12);
+        const c = col(op.color);
+        if (op.stamp === 'check') {
+          const a = { x: x + w * 0.12, y: y + h * 0.5 };
+          const b = { x: x + w * 0.4, y: y + h * 0.18 };
+          const d = { x: x + w * 0.9, y: y + h * 0.85 };
+          page.drawLine({ start: a, end: b, thickness: th, color: c, lineCap: LineCapStyle.Round });
+          page.drawLine({ start: b, end: d, thickness: th, color: c, lineCap: LineCapStyle.Round });
+        } else {
+          page.drawLine({ start: { x: x + w * 0.15, y: y + h * 0.15 }, end: { x: x + w * 0.85, y: y + h * 0.85 }, thickness: th, color: c, lineCap: LineCapStyle.Round });
+          page.drawLine({ start: { x: x + w * 0.15, y: y + h * 0.85 }, end: { x: x + w * 0.85, y: y + h * 0.15 }, thickness: th, color: c, lineCap: LineCapStyle.Round });
         }
         break;
       }

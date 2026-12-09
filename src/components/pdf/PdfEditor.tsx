@@ -30,6 +30,8 @@ import {
   X,
   AlertTriangle,
   Loader2,
+  Check,
+  Link2,
 } from 'lucide-react';
 import SignaturePad from './SignaturePad';
 import {
@@ -44,6 +46,7 @@ import {
   loadPdfJsDocument,
   movePageBytes,
   newOpId,
+  safeLinkUrl,
   readPageInfos,
   renderPdfPage,
   replaceInText,
@@ -61,6 +64,9 @@ type Tool =
   | 'text'
   | 'image'
   | 'whiteout'
+  | 'link'
+  | 'check'
+  | 'cross'
   | 'highlight'
   | 'underline'
   | 'strike'
@@ -176,6 +182,7 @@ interface PageViewProps {
   color: string;
   size: number;
   strokeWidth: number;
+  linkUrl: string;
   ops: EditOp[];
   items: PageTextItem[] | undefined;
   selectedId: string | null;
@@ -312,6 +319,11 @@ function PageView(p: PageViewProps) {
       p.onAddOp({ id: newOpId(), kind: 'markup', style: d.kind, page: pageNo, x, y, w, h, color: p.color });
     else if (d.kind === 'rect' || d.kind === 'ellipse')
       p.onAddOp({ id: newOpId(), kind: 'shape', shape: d.kind, page: pageNo, x, y, w, h, color: p.color, width: sw });
+    else if (d.kind === 'link') {
+      if (!safeLinkUrl(p.linkUrl)) return;
+      p.onAddOp({ id: newOpId(), kind: 'link', page: pageNo, x, y, w, h, url: p.linkUrl.trim() });
+    } else if (d.kind === 'check' || d.kind === 'cross')
+      p.onAddOp({ id: newOpId(), kind: 'stamp', stamp: d.kind, page: pageNo, x, y, w, h, color: p.color });
   };
 
   // ── moving / resizing existing things ──
@@ -443,6 +455,24 @@ function PageView(p: PageViewProps) {
             return (
               <div key={op.id} onPointerDown={(e) => startOpDrag(e, op)}
                 style={{ position: 'absolute', left: `${op.x * 100}%`, top: `${op.y * 100}%`, width: `${op.w * 100}%`, height: `${op.h * 100}%`, background: '#fff', cursor: tool === 'select' ? 'move' : undefined, pointerEvents: ptr, ...selStyle(op.id) }} />
+            );
+          }
+          if (op.kind === 'link') {
+            return (
+              <div key={op.id} onPointerDown={(e) => startOpDrag(e, op)} title={op.url}
+                style={{ position: 'absolute', left: `${op.x * 100}%`, top: `${op.y * 100}%`, width: `${op.w * 100}%`, height: `${op.h * 100}%`, border: '1.5px dashed #2563eb', background: 'rgba(37,99,235,0.10)', cursor: tool === 'select' ? 'move' : undefined, pointerEvents: ptr, ...selStyle(op.id) }} />
+            );
+          }
+          if (op.kind === 'stamp') {
+            return (
+              <div key={op.id} onPointerDown={(e) => startOpDrag(e, op)}
+                style={{ position: 'absolute', left: `${op.x * 100}%`, top: `${op.y * 100}%`, width: `${op.w * 100}%`, height: `${op.h * 100}%`, cursor: tool === 'select' ? 'move' : undefined, pointerEvents: ptr, ...selStyle(op.id) }}>
+                <svg viewBox="0 0 100 100" width="100%" height="100%" preserveAspectRatio="none" aria-hidden="true">
+                  {op.stamp === 'check'
+                    ? <polyline points="12,50 40,82 90,15" fill="none" stroke={op.color} strokeWidth={12} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                    : <g stroke={op.color} strokeWidth={12} strokeLinecap="round" vectorEffect="non-scaling-stroke"><line x1="15" y1="15" x2="85" y2="85" /><line x1="15" y1="85" x2="85" y2="15" /></g>}
+                </svg>
+              </div>
             );
           }
           if (op.kind === 'markup') {
@@ -587,6 +617,7 @@ export default function PdfEditor({ language, initialFile }: PdfEditorProps) {
   const [color, setColor] = useState('#000000');
   const [size, setSize] = useState(14);
   const [strokeWidth, setStrokeWidth] = useState(2);
+  const [linkUrl, setLinkUrl] = useState('https://');
   const [scale, setScale] = useState(1.2);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -1054,6 +1085,13 @@ export default function PdfEditor({ language, initialFile }: PdfEditorProps) {
           {toolBtn('ellipse', Circle, tr('বৃত্ত', 'Ellipse'))}
           {toolBtn('line', Minus, tr('রেখা', 'Line'))}
           {toolBtn('arrow', MoveUpRight, tr('তীর', 'Arrow'))}
+          {toolBtn('check', Check, tr('টিক', 'Check'))}
+          {toolBtn('cross', X, tr('ক্রস', 'Cross'))}
+          {toolBtn('link', Link2, tr('লিংক', 'Link'))}
+          {tool === 'link' && (
+            <input type="url" value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} aria-label={tr('লিংকের ঠিকানা', 'Link address')}
+              placeholder="https://, mailto:, tel:" className={`w-44 px-2 py-1.5 rounded-lg bg-slate-900 border text-[11px] ${safeLinkUrl(linkUrl) ? 'border-slate-700 text-slate-200' : 'border-rose-500 text-rose-300'}`} />
+          )}
           <span className="w-px h-8 bg-slate-800 mx-1" />
           {iconBtn(undo, Undo2, tr('আগের অবস্থায়', 'Undo'), busy || undoStack.length === 0)}
           {iconBtn(redo, Redo2, tr('আবার করুন', 'Redo'), busy || redoStack.length === 0)}
@@ -1167,6 +1205,7 @@ export default function PdfEditor({ language, initialFile }: PdfEditorProps) {
               color={color}
               size={size}
               strokeWidth={strokeWidth}
+              linkUrl={linkUrl}
               ops={ops.filter((o) => o.page === i + 1)}
               items={textItems[i + 1]}
               selectedId={selectedId}
