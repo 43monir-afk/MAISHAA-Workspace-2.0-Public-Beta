@@ -219,6 +219,10 @@ export async function recognizeImageOcr(
   let worker: any;
   try {
     worker = await createWorker(language, undefined, {
+      workerPath: '/tesseract/worker.min.js',
+      corePath: '/tesseract/',
+      langPath: '/tesseract/lang',
+      gzip: true,
       logger: (m: any) => {
         if (m.status && typeof m.progress === 'number') {
           onProgress?.({

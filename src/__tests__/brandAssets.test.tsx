@@ -68,9 +68,9 @@ describe('brand assets', () => {
     }
   });
 
-  it('welcome banner images are shipped in three widths', () => {
-    for (const w of [1000, 2000, 3000]) {
-      const f = `images/maishaa-banner-${w}.webp`;
+  it('welcome banner images are shipped in two widths', () => {
+    for (const w of [1000, 1491]) {
+      const f = `images/maishaa-hero-${w}.webp`;
       expect(fs.existsSync(pub(f)), f).toBe(true);
       const buf = fs.readFileSync(pub(f));
       expect(buf.subarray(0, 4).toString('ascii'), f).toBe('RIFF');
@@ -81,9 +81,9 @@ describe('brand assets', () => {
   it('Home page renders the welcome banner (desktop) with a heading', async () => {
     const { default: App } = await import('../App');
     const container = await render(<App />);
-    const img = container.querySelector('img[src="/images/maishaa-banner-2000.webp"]');
+    const img = container.querySelector('img[src="/images/maishaa-hero-1491.webp"]');
     expect(img).not.toBeNull();
-    expect(img?.getAttribute('srcset')).toContain('maishaa-banner-3000.webp 3000w');
+    expect(img?.getAttribute('srcset')).toContain('maishaa-hero-1491.webp 1491w');
     expect(img?.getAttribute('alt')).toContain('MAISHAA');
   });
 });

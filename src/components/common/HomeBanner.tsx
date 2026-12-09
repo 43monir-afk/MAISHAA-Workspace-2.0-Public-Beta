@@ -1,22 +1,19 @@
 import React from 'react';
 
 /**
- * Home page welcome banner (desktop / tablet).
- * The artwork is a pre-rendered composite (owner's circular logo, "Welcome to MAISHAA Workspace",
- * the family photo in an arch frame and tool cards), exported as WebP in three widths.
- * Phones (< md) do not use it: the text inside would be too small, so Home renders the compact
- * logo + title block there instead (see UniversalWorkspace).
+ * Home page hero (tablet / desktop): the owner's "Maishaa & Medhaat, Official Workspace Ambassadors" artwork.
+ * Exported as WebP at its real widths (1000 and 1491 px). Phones (< md) render the compact logo + title instead.
  */
 export const HomeBanner: React.FC<{ className?: string }> = ({ className = '' }) => (
   <div className={className}>
     <h1 className="sr-only">MAISHAA WORKSPACE</h1>
     <img
-      src="/images/maishaa-banner-2000.webp"
-      srcSet="/images/maishaa-banner-1000.webp 1000w, /images/maishaa-banner-2000.webp 2000w, /images/maishaa-banner-3000.webp 3000w"
+      src="/images/maishaa-hero-1491.webp"
+      srcSet="/images/maishaa-hero-1000.webp 1000w, /images/maishaa-hero-1491.webp 1491w"
       sizes="(min-width: 1536px) 1400px, 92vw"
-      width={3000}
-      height={1025}
-      alt="Welcome to MAISHAA Workspace: PDF, image and Office tools in one place"
+      width={1491}
+      height={1055}
+      alt="MAISHAA & MEDHAAT, official MAISHAA Workspace ambassadors, with a laptop and PDF, DOCX and PPTX tool icons"
       className="w-full h-auto rounded-2xl shadow-[0_8px_30px_-8px_rgba(11,42,111,0.35)] select-none"
       decoding="async"
       draggable={false}
