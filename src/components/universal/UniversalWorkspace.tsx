@@ -308,10 +308,10 @@ export const UniversalWorkspace: React.FC = () => {
   // Popular templates previews matching reference mockup
   const popularTemplates = [
     { title: 'Resume', type: 'CV', color: 'border-blue-200' },
-    { title: 'Invoice', type: 'FIN', color: 'border-slate-200' },
+    { title: 'Invoice', type: 'FIN', color: 'border-white/10' },
     { title: 'Certificate', type: 'CERT', color: 'border-amber-200' },
     { title: 'ID Card', type: 'ID', color: 'border-blue-200' },
-    { title: 'Letterhead', type: 'DOC', color: 'border-slate-200' },
+    { title: 'Letterhead', type: 'DOC', color: 'border-white/10' },
   ];
 
   // AI Assistant Quick Actions matching reference mockup
@@ -325,7 +325,7 @@ export const UniversalWorkspace: React.FC = () => {
   ];
 
   return (
-    <div className="flex-1 overflow-y-auto bg-[#eef2f7] text-[#0f172a] p-4 sm:p-6 lg:p-7 space-y-6 min-h-full font-sans">
+    <div className="flex-1 overflow-y-auto bg-[#050d1c] text-slate-100 p-4 sm:p-6 lg:p-7 space-y-6 min-h-full font-sans">
       {/* 1. Hero: what this workspace is, and the two ways in */}
       <HomeHero
         language={language}
@@ -333,7 +333,7 @@ export const UniversalWorkspace: React.FC = () => {
         onBrowseTools={() => document.getElementById('all-tools')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
       />
       {/* 2. Upload and quick create */}
-      <div className="bg-white rounded-3xl p-5 sm:p-7 border border-slate-200/90 shadow-[0_4px_24px_-4px_rgba(15,23,42,0.06)] relative overflow-hidden">
+      <div className="bg-white/[0.04] backdrop-blur-xl rounded-3xl p-5 sm:p-7 border border-white/10 shadow-[0_4px_24px_-4px_rgba(15,23,42,0.06)] relative overflow-hidden">
         <div className="space-y-3.5">
           {/* Wide Horizontal Drag & drop upload box */}
           <div
@@ -344,7 +344,7 @@ export const UniversalWorkspace: React.FC = () => {
             className={`w-full rounded-2xl p-4 sm:p-5 border-2 border-dashed flex flex-col sm:flex-row items-center justify-between gap-4 cursor-pointer transition-all duration-150 ${
               isDragging
                 ? 'bg-blue-100/70 border-blue-500 scale-[1.002]'
-                : 'bg-blue-50/40 hover:bg-blue-50/70 border-blue-200 hover:border-blue-400'
+                : 'bg-teal-400/5 hover:bg-teal-400/10 border-blue-200 hover:border-blue-400'
             }`}
           >
             <input
@@ -363,11 +363,11 @@ export const UniversalWorkspace: React.FC = () => {
               </div>
 
               <div className="text-left min-w-0 flex-1">
-                <h4 className="font-extrabold text-sm sm:text-base text-[#0f172a] whitespace-normal">
+                <h4 className="font-extrabold text-sm sm:text-base text-white whitespace-normal">
                   Drag &amp; drop your file here{' '}
                   <span className="text-[#2563eb] font-bold hover:underline">or click to browse</span>
                 </h4>
-                <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 whitespace-normal">
+                <p className="text-[11px] sm:text-xs text-slate-400 mt-0.5 whitespace-normal">
                   Supports PDF, Word, Excel, PowerPoint, Images and more (Max 150 MB)
                 </p>
               </div>
@@ -384,7 +384,7 @@ export const UniversalWorkspace: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => setActiveModule('doc_intel')}
-              className="px-3.5 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 shadow-2xs transition-colors"
+              className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-200 flex items-center gap-1.5 shadow-2xs transition-colors"
             >
               <Plus className="w-3.5 h-3.5 text-blue-600" />
               <span>Create New</span>
@@ -398,28 +398,28 @@ export const UniversalWorkspace: React.FC = () => {
             </button>
             <button
               onClick={() => setActiveModule('doc_intel')}
-              className="px-3.5 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 shadow-2xs transition-colors"
+              className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-200 flex items-center gap-1.5 shadow-2xs transition-colors"
             >
               <FileCode className="w-3.5 h-3.5 text-blue-600" />
               <span>Blank Document</span>
             </button>
             <button
               onClick={() => setActiveModule('sheet_intel')}
-              className="px-3.5 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 shadow-2xs transition-colors"
+              className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-200 flex items-center gap-1.5 shadow-2xs transition-colors"
             >
               <Table className="w-3.5 h-3.5 text-emerald-600" />
               <span>Blank Spreadsheet</span>
             </button>
             <button
               onClick={() => setActiveModule('slides_intel')}
-              className="px-3.5 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 shadow-2xs transition-colors"
+              className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-200 flex items-center gap-1.5 shadow-2xs transition-colors"
             >
               <Presentation className="w-3.5 h-3.5 text-orange-600" />
               <span>Blank Presentation</span>
             </button>
             <button
               onClick={() => setActiveModule('forms')}
-              className="px-3.5 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 shadow-2xs transition-colors"
+              className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-200 flex items-center gap-1.5 shadow-2xs transition-colors"
             >
               <Palette className="w-3.5 h-3.5 text-purple-600" />
               <span>Blank Design</span>
@@ -436,9 +436,9 @@ export const UniversalWorkspace: React.FC = () => {
 
         {/* Detected Files Staging Area */}
         {detectedResults.length > 0 && (
-          <div className="mt-4 pt-4 border-t border-slate-100 text-left space-y-2">
+          <div className="mt-4 pt-4 border-t border-white/10 text-left space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-[#0f172a] flex items-center gap-1.5">
+              <span className="text-xs font-bold text-white flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                 <span>Detected Files ({detectedResults.length})</span>
               </span>
@@ -454,11 +454,11 @@ export const UniversalWorkspace: React.FC = () => {
               {detectedResults.map((item, idx) => (
                 <div
                   key={idx}
-                  className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2"
+                  className="p-3 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-slate-900 truncate">{item.file.name}</p>
-                    <p className="text-[10px] text-slate-500">{formatFileSize(item.file.size)}</p>
+                    <p className="text-[10px] text-slate-400">{formatFileSize(item.file.size)}</p>
                   </div>
                   {item.suggestedActions.length > 0 && (
                     <button
@@ -490,10 +490,10 @@ export const UniversalWorkspace: React.FC = () => {
       {/* 2. "All Tools" Section (10 High-Gloss 3D Tool Cards Grid) */}
       <div id="all-tools" className="space-y-3.5">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-extrabold text-[#0f172a]">
+          <h2 className="text-lg font-extrabold text-white">
             {language === 'bn' ? 'সকল টুল' : 'All Tools'}
           </h2>
-          <span className="text-xs font-semibold text-slate-600">
+          <span className="text-xs font-semibold text-slate-300">
             {language === 'bn' ? `${visibleTools.length}টি টুল` : `${visibleTools.length} tools`}
           </span>
         </div>
@@ -508,7 +508,7 @@ export const UniversalWorkspace: React.FC = () => {
               onChange={(e) => setToolQuery(e.target.value)}
               placeholder={language === 'bn' ? 'টুল খুঁজুন (যেমন: ওয়াটারমার্ক)' : 'Search tools (e.g. watermark)'}
               aria-label={language === 'bn' ? 'টুল খুঁজুন' : 'Search tools'}
-              className="w-full pl-9 pr-3 py-2 rounded-xl bg-white border border-slate-300 text-xs text-slate-900 placeholder:text-slate-500 focus:outline-hidden focus:border-[#2563eb] focus:ring-2 focus:ring-blue-200"
+              className="w-full pl-9 pr-3 py-2 rounded-xl bg-white border border-slate-300 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:border-[#2563eb] focus:ring-2 focus:ring-blue-200"
             />
           </div>
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5" role="tablist" aria-label={language === 'bn' ? 'টুল ক্যাটাগরি' : 'Tool categories'}>
@@ -522,7 +522,7 @@ export const UniversalWorkspace: React.FC = () => {
                 className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition-colors ${
                   toolFilter === f.id
                     ? 'bg-[#2563eb] text-white border-[#2563eb]'
-                    : 'bg-white text-slate-700 border-slate-300 hover:border-[#2563eb] hover:text-[#2563eb]'
+                    : 'bg-white/5 text-slate-300 border-white/10 hover:border-teal-300/50 hover:text-teal-200'
                 }`}
               >
                 {language === 'bn' ? f.bn : f.en}
@@ -532,7 +532,7 @@ export const UniversalWorkspace: React.FC = () => {
         </div>
 
         {visibleTools.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-600">
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-300">
             {language === 'bn' ? 'এই নামে কোনো টুল পাওয়া যায়নি।' : 'No tools match your search.'}{' '}
             <button
               type="button"
@@ -555,7 +555,7 @@ export const UniversalWorkspace: React.FC = () => {
                   type="button"
                   key={card.id}
                   onClick={() => setActiveModule(card.module)}
-                  className="relative h-full min-h-[168px] text-left bg-white rounded-2xl p-4 border border-slate-200 shadow-[0_4px_14px_-2px_rgba(15,23,42,0.05)] hover:shadow-[0_12px_24px_-4px_rgba(15,23,42,0.12)] hover:border-blue-300 hover:-translate-y-1 focus-visible:outline-2 focus-visible:outline-[#2563eb] transition-all duration-200 cursor-pointer flex flex-col justify-between group"
+                  className="relative h-full min-h-[168px] text-left bg-white/[0.04] rounded-2xl p-4 border border-white/10 shadow-[0_4px_14px_-2px_rgba(15,23,42,0.05)] hover:shadow-[0_12px_24px_-4px_rgba(15,23,42,0.12)] hover:border-blue-300 hover:-translate-y-1 focus-visible:outline-2 focus-visible:outline-[#2563eb] transition-all duration-200 cursor-pointer flex flex-col justify-between group"
                 >
                   {meta?.isNew && (
                     <span className="absolute top-3 right-3 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold uppercase tracking-wide">
@@ -573,10 +573,10 @@ export const UniversalWorkspace: React.FC = () => {
                     </div>
 
                     <div>
-                      <h3 className="font-extrabold text-sm text-[#0f172a] group-hover:text-[#2563eb] transition-colors leading-tight">
+                      <h3 className="font-extrabold text-sm text-white group-hover:text-[#2563eb] transition-colors leading-tight">
                         {language === 'bn' ? card.titleBn : card.titleEn}
                       </h3>
-                      <p className="text-xs text-slate-600 mt-1 line-clamp-3 leading-relaxed">
+                      <p className="text-xs text-slate-300 mt-1 line-clamp-3 leading-relaxed">
                         {language === 'bn' ? card.descBn : card.descEn}
                       </p>
                     </div>
@@ -598,10 +598,10 @@ export const UniversalWorkspace: React.FC = () => {
       {/* 3. Bottom 3-Column Panels Section (Recent Files | Popular Templates | Ask MAISHAA AI) */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Left Column: Recent Files */}
-        <div className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-sm flex flex-col justify-between">
+        <div className="bg-white/[0.04] rounded-2xl p-5 border border-white/10 shadow-sm flex flex-col justify-between">
           <div className="space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <h3 className="font-extrabold text-sm text-[#0f172a] flex items-center gap-2">
+            <div className="flex items-center justify-between pb-2 border-b border-white/10">
+              <h3 className="font-extrabold text-sm text-white flex items-center gap-2">
                 <span>{language === 'bn' ? 'সাম্প্রতিক ফাইল' : 'Recent Files'}</span>
               </h3>
               <button
@@ -625,7 +625,7 @@ export const UniversalWorkspace: React.FC = () => {
                 <div
                   key={file.id}
                   onClick={() => setIsHistoryModalOpen(true)}
-                  className="flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer group"
+                  className="flex items-center justify-between p-2 rounded-xl hover:bg-white/5 transition-colors cursor-pointer group"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-blue-500 to-indigo-600 flex items-center justify-center text-white shrink-0 shadow-2xs">
@@ -647,10 +647,10 @@ export const UniversalWorkspace: React.FC = () => {
         </div>
 
         {/* Middle Column: Popular Templates */}
-        <div className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-sm flex flex-col justify-between">
+        <div className="bg-white/[0.04] rounded-2xl p-5 border border-white/10 shadow-sm flex flex-col justify-between">
           <div className="space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <h3 className="font-extrabold text-sm text-[#0f172a]">
+            <div className="flex items-center justify-between pb-2 border-b border-white/10">
+              <h3 className="font-extrabold text-sm text-white">
                 Popular Templates
               </h3>
               <button
@@ -670,17 +670,17 @@ export const UniversalWorkspace: React.FC = () => {
                   onClick={() => setActiveModule('forms')}
                   className="flex flex-col items-center gap-1.5 cursor-pointer group"
                 >
-                  <div className={`w-full aspect-3/4 rounded-lg bg-slate-50 border ${tpl.color} p-1.5 flex flex-col justify-between shadow-2xs group-hover:border-blue-500 group-hover:shadow-xs transition-all`}>
+                  <div className={`w-full aspect-3/4 rounded-lg bg-white/5 border ${tpl.color} p-1.5 flex flex-col justify-between shadow-2xs group-hover:border-blue-500 group-hover:shadow-xs transition-all`}>
                     <div className="w-full h-1 bg-slate-200 rounded" />
                     <div className="space-y-0.5">
                       <div className="w-3/4 h-0.5 bg-slate-300 rounded" />
                       <div className="w-1/2 h-0.5 bg-slate-200 rounded" />
                     </div>
-                    <div className="w-full py-0.5 bg-slate-200/80 rounded text-[7px] text-center font-bold text-slate-600">
+                    <div className="w-full py-0.5 bg-slate-200/80 rounded text-[7px] text-center font-bold text-slate-300">
                       {tpl.type}
                     </div>
                   </div>
-                  <span className="text-[10px] font-bold text-slate-600 group-hover:text-blue-600 transition-colors text-center truncate w-full">
+                  <span className="text-[10px] font-bold text-slate-300 group-hover:text-blue-600 transition-colors text-center truncate w-full">
                     {tpl.title}
                   </span>
                 </div>
@@ -690,7 +690,7 @@ export const UniversalWorkspace: React.FC = () => {
         </div>
 
         {/* Right Column: ✦ Ask MAISHAA AI */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden flex flex-col justify-between">
+        <div className="bg-white/[0.04] rounded-2xl border border-white/10 shadow-sm overflow-hidden flex flex-col justify-between">
           {/* Purple Gradient Header Banner */}
           <div className="bg-gradient-to-r from-purple-700 via-indigo-700 to-blue-700 px-4 py-3 flex items-center justify-between text-white">
             <div className="flex items-center gap-2">
@@ -711,7 +711,7 @@ export const UniversalWorkspace: React.FC = () => {
                   setAiQuestion(action.text);
                   setIsAiDrawerOpen(true);
                 }}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-purple-50 text-left text-[11px] font-medium text-slate-700 hover:text-purple-900 border border-slate-100 hover:border-purple-200 transition-colors"
+                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-purple-400/15 text-left text-[11px] font-medium text-slate-300 hover:text-purple-100 border border-white/10 hover:border-purple-300/40 transition-colors"
               >
                 <span>{action.badge}</span>
                 <span className="truncate">{action.text}</span>
@@ -728,14 +728,14 @@ export const UniversalWorkspace: React.FC = () => {
                   setIsAiDrawerOpen(true);
                 }
               }}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 focus-within:bg-white focus-within:border-purple-500 focus-within:ring-2 focus-within:ring-purple-500/20 transition-all"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 border border-white/10 focus-within:bg-white focus-within:border-purple-500 focus-within:ring-2 focus-within:ring-purple-500/20 transition-all"
             >
               <input
                 type="text"
                 value={aiQuestion}
                 onChange={(e) => setAiQuestion(e.target.value)}
                 placeholder="Ask anything..."
-                className="flex-1 bg-transparent text-xs text-slate-800 placeholder-slate-400 outline-hidden"
+                className="flex-1 bg-transparent text-xs text-slate-100 placeholder-slate-500 outline-hidden"
               />
               <button
                 type="submit"
@@ -753,50 +753,50 @@ export const UniversalWorkspace: React.FC = () => {
 
       {/* 4. Bottom Feature Badges Strip (5 Pillars) */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 pt-1">
-        <div className="p-3 rounded-2xl bg-white border border-slate-200/90 shadow-2xs flex items-center gap-2.5">
+        <div className="p-3 rounded-2xl bg-white border border-white/10 shadow-2xs flex items-center gap-2.5">
           <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0" />
           <div className="min-w-0 leading-tight">
             <p className="text-xs font-bold text-slate-900 truncate">100% Private &amp; Secure</p>
-            <p className="text-[10px] text-slate-500 truncate">Your files are processed securely</p>
+            <p className="text-[10px] text-slate-400 truncate">Your files are processed securely</p>
           </div>
         </div>
 
-        <div className="p-3 rounded-2xl bg-white border border-slate-200/90 shadow-2xs flex items-center gap-2.5">
+        <div className="p-3 rounded-2xl bg-white border border-white/10 shadow-2xs flex items-center gap-2.5">
           <Laptop className="w-5 h-5 text-blue-600 shrink-0" />
           <div className="min-w-0 leading-tight">
             <p className="text-xs font-bold text-slate-900 truncate">Works on All Devices</p>
-            <p className="text-[10px] text-slate-500 truncate">Desktop, Tablet, Mobile</p>
+            <p className="text-[10px] text-slate-400 truncate">Desktop, Tablet, Mobile</p>
           </div>
         </div>
 
-        <div className="p-3 rounded-2xl bg-white border border-slate-200/90 shadow-2xs flex items-center gap-2.5">
+        <div className="p-3 rounded-2xl bg-white border border-white/10 shadow-2xs flex items-center gap-2.5">
           <Crown className="w-5 h-5 text-amber-500 shrink-0" />
           <div className="min-w-0 leading-tight">
             <p className="text-xs font-bold text-slate-900 truncate">Professional Quality</p>
-            <p className="text-[10px] text-slate-500 truncate">Clean and high-quality results</p>
+            <p className="text-[10px] text-slate-400 truncate">Clean and high-quality results</p>
           </div>
         </div>
 
-        <div className="p-3 rounded-2xl bg-white border border-slate-200/90 shadow-2xs flex items-center gap-2.5">
+        <div className="p-3 rounded-2xl bg-white border border-white/10 shadow-2xs flex items-center gap-2.5">
           <Zap className="w-5 h-5 text-blue-500 shrink-0" />
           <div className="min-w-0 leading-tight">
             <p className="text-xs font-bold text-slate-900 truncate">Fast &amp; Easy</p>
-            <p className="text-[10px] text-slate-500 truncate">Save time and work smarter</p>
+            <p className="text-[10px] text-slate-400 truncate">Save time and work smarter</p>
           </div>
         </div>
 
-        <div className="p-3 rounded-2xl bg-white border border-slate-200/90 shadow-2xs flex items-center gap-2.5 col-span-2 sm:col-span-1">
+        <div className="p-3 rounded-2xl bg-white border border-white/10 shadow-2xs flex items-center gap-2.5 col-span-2 sm:col-span-1">
           <FolderSync className="w-5 h-5 text-purple-600 shrink-0" />
           <div className="min-w-0 leading-tight">
             <p className="text-xs font-bold text-slate-900 truncate">All-in-One Workspace</p>
-            <p className="text-[10px] text-slate-500 truncate">Everything you need in one place</p>
+            <p className="text-[10px] text-slate-400 truncate">Everything you need in one place</p>
           </div>
         </div>
       </div>
 
       {/* Embedded Smart Task Box (Preserves Automation & Smoke Test Expectations) */}
-      <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs space-y-3">
-        <h3 className="font-extrabold text-sm text-[#0f172a] flex items-center gap-2">
+      <div className="rounded-2xl border border-white/10 bg-white p-5 shadow-2xs space-y-3">
+        <h3 className="font-extrabold text-sm text-white flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-teal-600" />
           <span>{language === 'bn' ? 'স্মার্ট টাস্ক ও ওয়ার্কফ্লো অটোমেশন' : 'Smart Task Automation Engine'}</span>
         </h3>
