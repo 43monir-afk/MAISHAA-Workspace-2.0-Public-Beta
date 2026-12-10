@@ -227,7 +227,8 @@ export const Sidebar: React.FC = () => {
       <div className="p-3.5 border-t border-slate-800 bg-[#070e1c] shrink-0 space-y-3">
         <nav aria-label="Site" className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-400">
           <button onClick={() => setActiveModule('pricing')} className="hover:text-white">{language === 'bn' ? 'প্ল্যান' : 'Pricing'}</button>
-          <button onClick={() => setActiveModule('download')} className="hover:text-white">{language === 'bn' ? 'পিসি অ্যাপ' : 'Desktop app'}</button>
+          <button onClick={() => setActiveModule('download')} className="hover:text-white">{language === 'bn' ? 'অ্যাপ ডাউনলোড' : 'Get the app'}</button>
+          <button onClick={() => setActiveModule('about')} className="hover:text-white">{language === 'bn' ? 'সম্পর্কে' : 'About'}</button>
           <button onClick={() => setActiveModule('contact')} className="hover:text-white">{language === 'bn' ? 'যোগাযোগ' : 'Contact'}</button>
         </nav>
         {/* 3. Desktop Sidebar Ad Slot (Hidden on Tablet/Mobile) */}

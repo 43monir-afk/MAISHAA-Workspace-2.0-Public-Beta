@@ -2,12 +2,14 @@
   "name": "maishaa-workspace-desktop",
   "productName": "MAISHAA WORKSPACE",
   "version": "1.0.0",
-  "description": "Windows desktop app for MAISHAA WORKSPACE (Free mode + Pro licence key)",
+  "description": "Desktop app for MAISHAA WORKSPACE (Windows and Linux; Free mode + Pro licence key)",
   "main": "main.js",
   "private": true,
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win nsis --x64"
+    "dist": "electron-builder --win nsis --x64",
+    "dist:win": "electron-builder --win nsis --x64",
+    "dist:linux": "electron-builder --linux AppImage deb --x64"
   },
   "devDependencies": {
     "electron": "^33.2.0",
@@ -16,9 +18,41 @@
   "build": {
     "appId": "bd.maishaa.workspace",
     "productName": "MAISHAA WORKSPACE",
-    "files": ["main.js", "preload.js", "activate.html", "icon.png", "package.json"],
-    "directories": { "output": "release" },
-    "win": { "target": ["nsis"], "icon": "icon.png" },
-    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true }
-  }
+    "files": [
+      "main.js",
+      "preload.js",
+      "activate.html",
+      "icon.png",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "icon.png",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "icon": "icon.png",
+      "category": "Office",
+      "maintainer": "MAISHAA <support@maishaa.bd>",
+      "synopsis": "MAISHAA WORKSPACE desktop app"
+    }
+  },
+  "author": {
+    "name": "MAISHAA",
+    "email": "support@maishaa.bd"
+  },
+  "homepage": "https://workspace.maishaa.bd"
 }

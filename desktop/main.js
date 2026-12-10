@@ -130,8 +130,17 @@ function createMainWindow() {
     backgroundColor: '#0b1329',
     title: 'MAISHAA WORKSPACE',
     icon: path.join(__dirname, 'icon.png'),
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, devTools: !app.isPackaged },
   });
+  if (app.isPackaged) {
+    // Released builds: no inspector, no view-source, no reload shortcuts that open developer tools.
+    mainWindow.webContents.on('before-input-event', (event, input) => {
+      const k = (input.key || '').toLowerCase();
+      const ctrl = input.control || input.meta;
+      if (k === 'f12' || (ctrl && input.shift && ['i', 'j', 'c'].includes(k)) || (ctrl && k === 'u')) event.preventDefault();
+    });
+    mainWindow.webContents.on('devtools-opened', () => mainWindow.webContents.closeDevTools());
+  }
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//i.test(url) && !isAppUrl(url)) shell.openExternal(url);
     return isAppUrl(url) ? { action: 'allow' } : { action: 'deny' };

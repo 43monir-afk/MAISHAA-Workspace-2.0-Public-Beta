@@ -12,6 +12,7 @@ import { AccountPage } from './components/site/AccountPage';
 import { PricingPage } from './components/site/PricingPage';
 import { ContactPage } from './components/site/ContactPage';
 import { DownloadPage } from './components/site/DownloadPage';
+import { AboutPage } from './components/site/AboutPage';
 import { AdminPage } from './components/site/AdminPage';
 import { Header } from './components/common/Header';
 import { Sidebar } from './components/common/Sidebar';
@@ -59,6 +60,7 @@ import {
   Crown,
   Download,
   Mail,
+  Info,
 } from 'lucide-react';
 
 const WorkspaceShell: React.FC = () => {
@@ -82,6 +84,7 @@ const WorkspaceShell: React.FC = () => {
     { id: 'convert', label: t.nav.convertStudio, icon: ArrowRightLeft },
     { id: 'pricing', label: 'Pricing', icon: Crown },
     { id: 'download', label: 'Download', icon: Download },
+    { id: 'about', label: 'About', icon: Info },
     { id: 'contact', label: 'Contact', icon: Mail },
   ];
 
@@ -152,6 +155,7 @@ const WorkspaceShell: React.FC = () => {
           {activeModule === 'pricing' && <PricingPage />}
           {activeModule === 'contact' && <ContactPage />}
           {activeModule === 'download' && <DownloadPage />}
+          {activeModule === 'about' && <AboutPage />}
           {activeModule === 'signin' && <AuthPage />}
           {activeModule === 'account' && <AccountPage />}
           {activeModule === 'admin' && <AdminPage />}
