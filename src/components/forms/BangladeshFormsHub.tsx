@@ -4,6 +4,7 @@ import { FormCategory, FormTemplate, FormDraft } from '../../types/forms';
 import { FORM_CATEGORIES, SAMPLE_TEMPLATES } from '../../data/formTemplates';
 import { FormBuilder } from './FormBuilder';
 import { GOV_LINKS } from '../../data/govLinks';
+import { BijoyConverter } from './BijoyConverter';
 import {
   FileText,
   Search,
@@ -128,6 +129,8 @@ export const BangladeshFormsHub: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <BijoyConverter />
 
       {/* Official government portals */}
       <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4" data-testid="gov-links">
