@@ -4,6 +4,7 @@ import {
   recognizeImageOcr,
   recognizeCloudOcr,
   generateSearchablePdf,
+  ocrPdfToSearchable,
   preprocessImageForOcr,
   OcrPreprocessOptions,
   OcrResult,
@@ -48,6 +49,7 @@ export const ScanOcrStudio: React.FC = () => {
   } = useWorkspace();
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [pdfSearchable, setPdfSearchable] = useState<Blob | null>(null);
   const [selectedLanguage, setSelectedLanguage] = useState<'eng' | 'ben' | 'ben+eng'>('eng');
   const [ocrEngine, setOcrEngine] = useState<'local' | 'cloud'>('local');
   const [cloudConfigured, setCloudConfigured] = useState<boolean | null>(null);
@@ -87,6 +89,7 @@ export const ScanOcrStudio: React.FC = () => {
 
   const loadFile = (file: File) => {
     setSelectedFile(file);
+    setPdfSearchable(null);
     setOcrResult(null);
     setErrorMessage(null);
     const url = createManagedObjectUrl(file);
@@ -131,9 +134,10 @@ export const ScanOcrStudio: React.FC = () => {
         };
 
         if (selectedFile.type === 'application/pdf' || selectedFile.name.endsWith('.pdf')) {
-          // Scanned PDF OCR handling
+          // PDFs with a real text layer are read directly; scanned PDFs are OCR'd page by page.
           const pdfTextRes = await extractPdfText(selectedFile);
           if (pdfTextRes.fullText && pdfTextRes.totalWords > 10) {
+            setPdfSearchable(null);
             result = {
               text: pdfTextRes.fullText,
               cleanedText: pdfTextRes.fullText,
@@ -144,9 +148,9 @@ export const ScanOcrStudio: React.FC = () => {
               processingTimeMs: 150,
             };
           } else {
-            throw new Error(
-              'PDF থেকে সরাসরি ইমেজ এক্সট্র্যাক্ট করতে ইমেজ ফরম্যাটে রূপান্তর করুন অথবা ক্লাউড OCR ব্যবহার করুন।'
-            );
+            const out = await ocrPdfToSearchable(selectedFile, selectedLanguage, (prog) => setOcrProgress(prog));
+            setPdfSearchable(out.pdf);
+            result = out.result;
           }
         } else {
           result = await recognizeImageOcr(
@@ -212,11 +216,9 @@ export const ScanOcrStudio: React.FC = () => {
     if (!selectedFile || !ocrResult || isGeneratingPdf) return;
     setIsGeneratingPdf(true);
     try {
-      const pdfBlob = await generateSearchablePdf(
-        selectedFile,
-        ocrResult,
-        selectedFile.name.replace(/\.[^/.]+$/, '')
-      );
+      const pdfBlob =
+        pdfSearchable ||
+        (await generateSearchablePdf(selectedFile, ocrResult, selectedFile.name.replace(/\.[^/.]+$/, '')));
       const filename = generateSafeOutputFilename(selectedFile.name, 'searchable', 'pdf');
       await downloadFileOnce(pdfBlob, filename);
       showNotification(

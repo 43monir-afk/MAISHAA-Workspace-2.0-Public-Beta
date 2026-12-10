@@ -429,3 +429,148 @@ export async function generateSearchablePdf(
   const pdfBytes = await pdfDoc.save();
   return new Blob([pdfBytes as Uint8Array<ArrayBuffer>], { type: 'application/pdf' });
 }
+
+// ───────────────────────── Scanned PDF → searchable PDF ─────────────────────────
+
+export interface OcrWordBox {
+  text: string;
+  /** Pixel box in the page image. */
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+export interface OcrPageInput {
+  imageBytes: Uint8Array;
+  mime: 'image/png' | 'image/jpeg';
+  /** Page image size in pixels. */
+  width: number;
+  height: number;
+  words: OcrWordBox[];
+}
+
+/**
+ * Builds a PDF from page images where every recognised word is placed, invisibly, exactly over
+ * the word in the picture, so the result can be searched and selected. Page size follows the
+ * images (pixels / pixelsPerPoint). Pure function: no OCR or canvas needed, so it is unit-tested.
+ */
+export async function buildSearchablePdfFromPages(
+  pages: OcrPageInput[],
+  options: { pixelsPerPoint?: number; title?: string } = {}
+): Promise<Uint8Array> {
+  const ppp = options.pixelsPerPoint && options.pixelsPerPoint > 0 ? options.pixelsPerPoint : 2;
+  const pdfDoc = await PDFDocument.create();
+  pdfDoc.setTitle(options.title || 'Searchable Document');
+  pdfDoc.setProducer('MAISHAA WORKSPACE • Searchable PDF Engine');
+  pdfDoc.registerFontkit(fontkit);
+  const fontBytes = Uint8Array.from(atob(NOTO_SANS_BENGALI_BASE64), (c) => c.charCodeAt(0));
+  const font = await pdfDoc.embedFont(fontBytes, { subset: false });
+
+  for (const p of pages) {
+    const pw = p.width / ppp;
+    const ph = p.height / ppp;
+    const page = pdfDoc.addPage([pw, ph]);
+    const img = p.mime === 'image/jpeg' ? await pdfDoc.embedJpg(p.imageBytes) : await pdfDoc.embedPng(p.imageBytes);
+    page.drawImage(img, { x: 0, y: 0, width: pw, height: ph });
+
+    for (const w of p.words) {
+      const text = (w.text || '').trim();
+      if (!text) continue;
+      const boxW = (w.x1 - w.x0) / ppp;
+      const boxH = (w.y1 - w.y0) / ppp;
+      if (boxW <= 0 || boxH <= 0) continue;
+      try {
+        let size = Math.max(4, boxH * 0.85);
+        const natural = font.widthOfTextAtSize(text, size);
+        if (natural > 0) size = Math.max(3, Math.min(size, size * (boxW / natural)));
+        page.drawText(text, {
+          x: w.x0 / ppp,
+          y: ph - w.y1 / ppp + boxH * 0.15,
+          size,
+          font,
+          color: rgb(0, 0, 0),
+          opacity: 0,
+        });
+      } catch (_) {
+        // a glyph the font cannot draw: skip that word, keep the page
+      }
+    }
+  }
+  return pdfDoc.save();
+}
+
+/**
+ * OCR every page of a scanned PDF and return the recognised text plus a searchable PDF.
+ * Runs entirely in the browser with the self-hosted Tesseract files.
+ */
+export async function ocrPdfToSearchable(
+  file: File,
+  language: 'eng' | 'ben' | 'ben+eng' = 'eng',
+  onProgress?: (progress: OcrProgress) => void
+): Promise<{ result: OcrResult; pdf: Blob; pages: number }> {
+  const start = Date.now();
+  const { convertPdfToImages } = await import('./pdfToImageService');
+  const SCALE = 2;
+  onProgress?.({ status: 'পিডিএফ পাতা ছবিতে রূপান্তর হচ্ছে (Rendering pages)...', progress: 0.05 });
+  const rendered = await convertPdfToImages(file, { format: 'image/jpeg', quality: 0.9, scale: SCALE });
+  const total = rendered.images.length;
+  if (total === 0) throw new Error('PDF-এ কোনো পাতা পাওয়া যায়নি (No pages found)');
+
+  const worker: any = await createWorker(language, undefined, {
+    workerPath: '/tesseract/worker.min.js',
+    corePath: '/tesseract/',
+    langPath: '/tesseract/lang',
+    gzip: true,
+  });
+
+  const pages: OcrPageInput[] = [];
+  const texts: string[] = [];
+  let confSum = 0;
+  try {
+    for (let i = 0; i < total; i++) {
+      const img = rendered.images[i];
+      onProgress?.({
+        status: `পাতা ${i + 1}/${total} পড়া হচ্ছে (Recognizing page ${i + 1}/${total})...`,
+        progress: 0.1 + (0.85 * i) / total,
+      });
+      const r = await worker.recognize(img.blob, {}, { blocks: true });
+      const words: OcrWordBox[] = [];
+      for (const b of r.data.blocks || [])
+        for (const para of b.paragraphs || [])
+          for (const line of para.lines || [])
+            for (const w of line.words || [])
+              words.push({ text: w.text, x0: w.bbox.x0, y0: w.bbox.y0, x1: w.bbox.x1, y1: w.bbox.y1 });
+      texts.push(r.data.text || '');
+      confSum += typeof r.data.confidence === 'number' ? r.data.confidence : 0;
+      pages.push({
+        imageBytes: new Uint8Array(await img.blob.arrayBuffer()),
+        mime: 'image/jpeg',
+        width: img.width,
+        height: img.height,
+        words,
+      });
+    }
+  } finally {
+    try { await worker.terminate(); } catch (_) {}
+    try { rendered.images.forEach((im) => URL.revokeObjectURL(im.url)); } catch (_) {}
+  }
+
+  const bytes = await buildSearchablePdfFromPages(pages, { pixelsPerPoint: SCALE, title: file.name.replace(/\.[^/.]+$/, '') });
+  const rawText = texts.join('\n\n');
+  const cleanedText = cleanOcrText(rawText);
+  onProgress?.({ status: 'সম্পন্ন (Done)', progress: 1 });
+  return {
+    pages: total,
+    pdf: new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/pdf' }),
+    result: {
+      text: rawText,
+      cleanedText,
+      confidence: Math.round(confSum / total),
+      wordsCount: cleanedText ? cleanedText.split(/\s+/).filter(Boolean).length : 0,
+      linesCount: cleanedText ? cleanedText.split('\n').filter(Boolean).length : 0,
+      language,
+      processingTimeMs: Date.now() - start,
+    },
+  };
+}
