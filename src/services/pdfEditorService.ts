@@ -32,7 +32,7 @@ interface OpBase {
 
 export type EditOp =
   | (OpBase & { kind: 'text'; x: number; y: number; text: string; size: number; color: string; family?: FontFamilyKey; bold?: boolean })
-  | (OpBase & { kind: 'textEdit'; srcId: string; x: number; y: number; w: number; h: number; baseline: number; text: string; size: number; color: string; family: FontFamilyKey })
+  | (OpBase & { kind: 'textEdit'; srcId: string; /** text before the edit, used to find the original run */ original?: string; /** size and family before the edit: a changed size/family needs the redraw method */ origSize?: number; origFamily?: FontFamilyKey; x: number; y: number; w: number; h: number; baseline: number; text: string; size: number; color: string; family: FontFamilyKey })
   | (OpBase & { kind: 'whiteout'; x: number; y: number; w: number; h: number })
   | (OpBase & { kind: 'markup'; style: 'highlight' | 'underline' | 'strike'; x: number; y: number; w: number; h: number; color: string })
   | (OpBase & { kind: 'draw'; points: { x: number; y: number }[]; color: string; width: number })
@@ -242,6 +242,9 @@ export function buildReplaceOps(
       id: newOpId(),
       kind: 'textEdit',
       srcId: it.id,
+      original: it.str,
+      origSize: it.size,
+      origFamily: it.family,
       page: it.page,
       x: it.x,
       y: it.y,
@@ -295,7 +298,33 @@ interface BengaliJob { page: number; text: string; x: number; y: number; size: n
 export async function applyEdits(bytes: Uint8Array, ops: EditOp[]): Promise<Uint8Array> {
   if (ops.length === 0) return bytes;
   const jobs: BengaliJob[] = [];
-  const first = await applyEditsCore(bytes, ops, jobs);
+  // Latin text edits: change the original text run in place when the engine can do it safely.
+  let rest = ops;
+  let base = bytes;
+  const inPlace = ops.filter(
+    (o): o is Extract<EditOp, { kind: 'textEdit' }> =>
+      o.kind === 'textEdit' && !!o.original && o.text !== o.original && o.size === o.origSize && o.family === o.origFamily && o.color === '#000000' && isLatinText(o.text) && !/\n/.test(o.text),
+  );
+  if (inPlace.length > 0) {
+    try {
+      const eng = await PdfEngineDoc.open(bytes);
+      const done = new Set<string>();
+      try {
+        for (const o of inPlace) {
+          if (eng.replaceNear(o.page - 1, o.original!, o.text, o)) done.add(o.id);
+        }
+        if (done.size > 0) base = eng.save();
+      } finally {
+        eng.close();
+      }
+      if (done.size > 0) rest = ops.filter((o) => !done.has(o.id));
+    } catch {
+      base = bytes;
+      rest = ops;
+    }
+  }
+  if (rest.length === 0) return base;
+  const first = await applyEditsCore(base, rest, jobs);
   if (jobs.length === 0) return first;
   try {
     const eng = await PdfEngineDoc.open(first);
@@ -306,7 +335,7 @@ export async function applyEdits(bytes: Uint8Array, ops: EditOp[]): Promise<Uint
       eng.close();
     }
   } catch {
-    return applyEditsCore(bytes, ops, null);
+    return applyEditsCore(base, rest, null);
   }
 }
 

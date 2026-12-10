@@ -149,6 +149,45 @@ export class PdfEngineDoc {
     });
   }
 
+  /**
+   * Replace the text of the run that matches `original` and sits closest to the given box (fractions of the page,
+   * from the top-left). Returns false when no safe match exists, so the caller can use another method.
+   * When the run's font is embedded (usually a subset), only characters already present in the original text
+   * are allowed, because other glyphs may not exist in the file.
+   */
+  replaceNear(
+    pageIndex: number,
+    original: string,
+    newText: string,
+    near: { x: number; y: number; w: number; h: number },
+  ): boolean {
+    const m = this.m;
+    if (/[\u0980-\u09FF]/.test(newText)) return false;
+    const norm = (t: string) => t.replace(/\s+/g, ' ').trim();
+    const target = norm(original);
+    if (!target) return false;
+    return this.withPage(pageIndex, (page) => {
+      const W = m.FPDF_GetPageWidthF(page), Hh = m.FPDF_GetPageHeightF(page);
+      const cx = (near.x + near.w / 2) * W, cy = (1 - (near.y + near.h / 2)) * Hh;
+      let best: { index: number; dist: number } | null = null;
+      for (const t of this.listText(pageIndex)) {
+        if (norm(t.text) !== target) continue;
+        const dist = Math.hypot((t.left + t.right) / 2 - cx, (t.bottom + t.top) / 2 - cy);
+        if (!best || dist < best.dist) best = { index: t.index, dist };
+      }
+      if (!best || best.dist > 0.1 * Math.max(W, Hh)) return false;
+      const o = m.FPDFPage_GetObject(page, best.index);
+      const font = m.FPDFTextObj_GetFont(o);
+      if (font && m.FPDFFont_GetIsEmbedded(font)) {
+        const have = new Set(original);
+        for (const ch of newText) if (!have.has(ch)) return false;
+      }
+      if (!m.FPDFText_SetText(o, this.utf16(newText))) return false;
+      m.FPDFPage_GenerateContent(page);
+      return true;
+    });
+  }
+
   private async getBengaliFont(): Promise<number> {
     if (!this.bengaliFont) {
       const ttf = base64ToBytes(NOTO_SANS_BENGALI_BASE64);

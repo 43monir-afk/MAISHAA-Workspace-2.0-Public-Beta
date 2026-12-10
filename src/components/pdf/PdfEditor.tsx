@@ -436,7 +436,7 @@ function PageView(p: PageViewProps) {
               onPointerDown={(e) => {
                 e.stopPropagation();
                 const op: EditOp = {
-                  id: newOpId(), kind: 'textEdit', srcId: it.id, page: pageNo, x: it.x, y: it.y, w: it.w, h: it.h,
+                  id: newOpId(), kind: 'textEdit', srcId: it.id, original: it.str, origSize: it.size, origFamily: it.family, page: pageNo, x: it.x, y: it.y, w: it.w, h: it.h,
                   baseline: it.baseline, text: it.str, size: it.size, color: '#000000', family: it.family,
                 };
                 p.onAddOp(op);

@@ -29,3 +29,48 @@ describe('editor: Bengali text goes through the PDFium + HarfBuzz engine', () =>
     expect(hasImage).toBe(false);
   });
 });
+
+describe('editor: Latin text edit changes the original run in place', () => {
+  it('replaces the word, keeps other text, and does not add a white cover box', async () => {
+    const { StandardFonts } = await import('pdf-lib');
+    const d = await PDFDocument.create();
+    const f = await d.embedFont(StandardFonts.Helvetica);
+    const p = d.addPage([400, 200]);
+    p.drawText('Invoice total is 100 dollars', { x: 20, y: 150, size: 14, font: f });
+    p.drawText('Second line stays same', { x: 20, y: 100, size: 14, font: f });
+    const out = await applyEdits(await d.save(), [
+      {
+        id: newOpId(), page: 1, kind: 'textEdit', srcId: 's1', original: 'Invoice total is 100 dollars',
+        origSize: 14, origFamily: 'sans', x: 0.05, y: 0.2, w: 0.5, h: 0.1, baseline: 0.27,
+        text: 'Invoice total is 250 dollars', size: 14, color: '#000000', family: 'sans',
+      },
+    ]);
+    const eng = await PdfEngineDoc.open(out, wasm);
+    const texts = eng.listText(0).map((t) => t.text);
+    eng.close();
+    expect(texts).toContain('Invoice total is 250 dollars');
+    expect(texts).toContain('Second line stays same');
+    expect(texts.join('|')).not.toContain('100 dollars');
+    // in-place: exactly two text runs remain (the old method would have added a third)
+    expect(texts.length).toBe(2);
+  });
+
+  it('falls back to the cover-and-redraw method when the original run is not found', async () => {
+    const { StandardFonts } = await import('pdf-lib');
+    const d = await PDFDocument.create();
+    const f = await d.embedFont(StandardFonts.Helvetica);
+    d.addPage([400, 200]).drawText('Hello world', { x: 20, y: 150, size: 14, font: f });
+    const out = await applyEdits(await d.save(), [
+      {
+        id: newOpId(), page: 1, kind: 'textEdit', srcId: 's1', original: 'Not in file',
+        origSize: 14, origFamily: 'sans', x: 0.05, y: 0.2, w: 0.5, h: 0.1, baseline: 0.27,
+        text: 'Changed', size: 14, color: '#000000', family: 'sans',
+      },
+    ]);
+    const eng = await PdfEngineDoc.open(out, wasm);
+    const texts = eng.listText(0).map((t) => t.text);
+    eng.close();
+    expect(texts).toContain('Changed'); // drawn by the old method
+    expect(texts.map((t) => t.trim())).toContain('Hello world'); // untouched, as before
+  });
+});
