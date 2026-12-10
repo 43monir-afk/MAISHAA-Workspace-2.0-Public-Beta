@@ -8,6 +8,7 @@ import type { Express, NextFunction, Request, Response } from 'express';
 import { limitFor, type AiFeatureId, type PlanId } from '../src/config/plans';
 import { Api, type ApiRequest } from './api';
 import { Store } from './store';
+import { PgBackend } from './pgBackend';
 
 export function resolveSessionSecret(dataDir: string | null): string {
   const fromEnv = process.env.SESSION_SECRET?.trim();
@@ -57,7 +58,7 @@ function sameOrigin(req: Request): boolean {
   }
 }
 
-export function createApi(): { api: Api; store: Store } {
+export function createApi(): { api: Api; store: Store; ready: Promise<void> } {
   // Quotas and rate limits live in this process (+ a JSON file). More than one instance would each
   // keep its own counters and overwrite the same file, so say so loudly instead of failing silently.
   const workers = Number(process.env.WEB_CONCURRENCY || 1);
@@ -69,21 +70,49 @@ export function createApi(): { api: Api; store: Store } {
   const api = new Api({ store, sessionSecret: resolveSessionSecret(dataDir) });
   const email = process.env.ADMIN_EMAIL;
   const pw = process.env.ADMIN_PASSWORD;
-  if (email && pw) {
-    try {
-      api.ensureAdmin(email, pw);
-    } catch (err) {
-      console.error('[auth]', (err as Error).message);
+  const seedAdmin = () => {
+    if (email && pw) {
+      try {
+        api.ensureAdmin(email, pw);
+      } catch (err) {
+        console.error('[auth]', (err as Error).message);
+      }
+    } else if (!store.data.users.some((u) => u.role === 'admin') && dataDir) {
+      console.warn('[auth] No admin account yet. Set ADMIN_EMAIL and ADMIN_PASSWORD in the environment and restart.');
     }
-  } else if (!store.data.users.some((u) => u.role === 'admin') && dataDir) {
-    console.warn('[auth] No admin account yet. Set ADMIN_EMAIL and ADMIN_PASSWORD in the environment and restart.');
+  };
+
+  const databaseUrl = dataDir ? (process.env.DATABASE_URL || '').trim() : '';
+  let ready: Promise<void>;
+  if (databaseUrl) {
+    // Postgres mode: load (or seed) the database BEFORE creating the admin, so the admin is never overwritten.
+    ready = (async () => {
+      const backend = new PgBackend(databaseUrl);
+      await backend.init();
+      const mode = await store.attachRemote(backend);
+      console.log(`[store] Postgres connected (${mode === 'loaded' ? 'existing data loaded' : 'empty database seeded'}).`);
+      seedAdmin();
+      const stop = async () => {
+        try {
+          await store.flushRemote();
+          await backend.close();
+        } finally {
+          process.exit(0);
+        }
+      };
+      process.on('SIGTERM', stop);
+      process.on('SIGINT', stop);
+    })();
+  } else {
+    seedAdmin();
+    if (dataDir) {
+      const flush = () => store.flush();
+      process.on('SIGTERM', () => { flush(); process.exit(0); });
+      process.on('SIGINT', () => { flush(); process.exit(0); });
+    }
+    ready = Promise.resolve();
   }
-  if (dataDir) {
-    const flush = () => store.flush();
-    process.on('SIGTERM', () => { flush(); process.exit(0); });
-    process.on('SIGINT', () => { flush(); process.exit(0); });
-  }
-  return { api, store };
+  return { api, store, ready };
 }
 
 export function mountApi(app: Express, api: Api): void {

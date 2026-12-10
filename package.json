@@ -12,7 +12,7 @@
     "clean": "node -e \"const fs=require('fs'); try { fs.rmSync('dist', {recursive:true, force:true}); } catch{}\"",
     "lint": "tsc --noEmit",
     "test": "vitest run",
-    "test:server": "tsx --test server/tests/api.nodetest.ts server/tests/express.nodetest.ts server/tests/imageGuard.nodetest.ts",
+    "test:server": "tsx --test server/tests/api.nodetest.ts server/tests/express.nodetest.ts server/tests/imageGuard.nodetest.ts server/tests/pgstore.nodetest.ts",
     "postinstall": "node scripts/patch-fontkit.cjs && node scripts/copy-ocr-assets.cjs"
   },
   "engines": {
@@ -36,6 +36,7 @@
     "onnxruntime-web": "1.21.0",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^4.10.38",
+    "pg": "^8.23.1",
     "pptxgenjs": "^4.0.1",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
@@ -51,6 +52,7 @@
     "@types/jsdom": "^30.0.0",
     "@types/jszip": "^3.4.1",
     "@types/node": "^22.14.0",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",

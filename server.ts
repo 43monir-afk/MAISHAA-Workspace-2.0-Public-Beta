@@ -92,7 +92,7 @@ const PORT = process.env.PORT || 3000;
 
 // Accounts, Free/Pro licences, contact form and admin panel (server/api.ts).
 // Data lives in DATA_DIR (default ./data) — on Render, mount a persistent disk there.
-const { api: accountApi } = createApi();
+const { api: accountApi, ready: accountReady } = createApi();
 
 // Expensive image/vision routes: reject anonymous, over-quota and oversized requests BEFORE the
 // JSON body (up to 10 MB of base64) is buffered and parsed. Full checks run again per route below.
@@ -1040,6 +1040,15 @@ async function startServer() {
     });
     app.use(vite.middlewares);
     console.log(`[Development] Vite middleware mounted`);
+  }
+
+  // With DATABASE_URL set, wait for the database before accepting traffic. If it cannot be reached, stop
+  // instead of starting empty (an empty start would overwrite real accounts on the next save).
+  try {
+    await accountReady;
+  } catch (err) {
+    console.error('[store] Cannot start: the database is not reachable.', (err as Error).message);
+    process.exit(1);
   }
 
   app.listen(PORT, () => {
