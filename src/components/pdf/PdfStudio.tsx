@@ -35,6 +35,7 @@ import { decryptPdfWithPassword, isPdfEncrypted } from '../../services/pdfSecuri
 import { encryptPdfStandard, decryptPdfStandard } from '../../services/pdfStandardEncryptionService';
 import { formatFileSize, generateSafeOutputFilename } from '../../utils/fileDetection';
 import { createManagedObjectUrl } from '../../utils/privacy';
+import type { CertificateInfo } from '../../services/pdfDigitalSignService';
 import { downloadFileOnce } from '../../utils/downloadHelper';
 import { AdSlot } from '../common/AdSlot';
 import { ProGate, ProMark } from '../site/ProGate';
@@ -181,6 +182,16 @@ export const PdfStudio: React.FC = () => {
   const [signPages, setSignPages] = useState<'first' | 'last' | 'all'>('last');
   const [signPosition, setSignPosition] = useState<SignaturePosition>('bottom-right');
   const [signWidth, setSignWidth] = useState<number>(25);
+  const [signerName, setSignerName] = useState('');
+  const [signReason, setSignReason] = useState('');
+  const [signLocation, setSignLocation] = useState('');
+  const [signTimestamp, setSignTimestamp] = useState(false);
+  // the cryptographic signature: certificate, its password and what we learn about it
+  const [certBytes, setCertBytes] = useState<Uint8Array | null>(null);
+  const [certPass, setCertPass] = useState('');
+  const [certInfo, setCertInfo] = useState<CertificateInfo | null>(null);
+  const [certError, setCertError] = useState<string | null>(null);
+  const [certBusy, setCertBusy] = useState(false);
 
   // PDF to Image Specific Parameters
   const [pdfImageFormat, setPdfImageFormat] = useState<'image/jpeg' | 'image/png'>('image/jpeg');
@@ -205,6 +216,57 @@ export const PdfStudio: React.FC = () => {
 
   // Result state
   const [isDownloading, setIsDownloading] = useState(false);
+  const checkCertificate = async () => {
+    if (!certBytes || !certPass) return;
+    setCertBusy(true);
+    setCertError(null);
+    setCertInfo(null);
+    try {
+      const { readCertificateInfo } = await import('../../services/pdfDigitalSignService');
+      setCertInfo(await readCertificateInfo(certBytes, certPass));
+    } catch (e) {
+      setCertError((e as Error).message);
+    } finally {
+      setCertBusy(false);
+    }
+  };
+
+  const runDigitalSign = async () => {
+    if (!certBytes || !certPass || selectedFiles.length === 0) return;
+    setCertBusy(true);
+    setCertError(null);
+    try {
+      const { digitallySignPdf } = await import('../../services/pdfDigitalSignService');
+      const src = new Uint8Array(await selectedFiles[0].arrayBuffer());
+      const signed = await digitallySignPdf(src, {
+        p12: certBytes,
+        passphrase: certPass,
+        reason: signReason,
+        location: signLocation,
+        signerName,
+      });
+      const blob = new Blob([signed as Uint8Array<ArrayBuffer>], { type: 'application/pdf' });
+      const filename = generateSafeOutputFilename(selectedFiles[0].name, 'signed', 'pdf');
+      setLastResult({
+        blob,
+        downloadUrl: createManagedObjectUrl(blob),
+        filename,
+        originalSize: selectedFiles[0].size,
+        newSize: blob.size,
+        pageCount: 0,
+      });
+      showNotification(
+        language === 'bn'
+          ? 'ডিজিটাল সই হয়েছে। এর পর ফাইল বদলালে রিডার ধরে ফেলবে।'
+          : 'Signed. A reader will detect any change made to the file from now on.'
+      );
+    } catch (e) {
+      setCertError((e as Error).message);
+    } finally {
+      setCertBusy(false);
+    }
+  };
+
   const [lastResult, setLastResult] = useState<{
     blob: Blob;
     downloadUrl: string;
@@ -489,6 +551,10 @@ export const PdfStudio: React.FC = () => {
             pages: signPages,
             position: signPosition,
             widthPercent: signWidth,
+            signerName,
+            reason: signReason,
+            location: signLocation,
+            withTimestamp: signTimestamp,
           });
           outName = generateSafeOutputFilename(selectedFiles[0].name, 'signed', 'pdf');
           break;
@@ -1291,11 +1357,108 @@ export const PdfStudio: React.FC = () => {
                       className="w-full"
                     />
                   </div>
+                  <div className="space-y-2 pt-1">
+                    <input
+                      type="text"
+                      value={signerName}
+                      onChange={(e) => setSignerName(e.target.value)}
+                      placeholder={language === 'bn' ? 'কে সই করছেন (ঐচ্ছিক)' : 'Signed by (optional)'}
+                      className="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500"
+                    />
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={signReason}
+                        onChange={(e) => setSignReason(e.target.value)}
+                        placeholder={language === 'bn' ? 'কারণ (ঐচ্ছিক)' : 'Reason (optional)'}
+                        className="flex-1 px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500"
+                      />
+                      <input
+                        type="text"
+                        value={signLocation}
+                        onChange={(e) => setSignLocation(e.target.value)}
+                        placeholder={language === 'bn' ? 'স্থান (ঐচ্ছিক)' : 'Place (optional)'}
+                        className="flex-1 px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500"
+                      />
+                    </div>
+                    <label className="flex items-center gap-2 text-[11px] text-slate-300">
+                      <input type="checkbox" checked={signTimestamp} onChange={(e) => setSignTimestamp(e.target.checked)} />
+                      {language === 'bn' ? 'তারিখ ও সময় লিখুন' : 'Print the date and time'}
+                    </label>
+                  </div>
                   <p className="text-[11px] text-slate-400">
                     {language === 'bn'
-                      ? 'এটি ছবির মতো দৃশ্যমান সই, ক্রিপ্টোগ্রাফিক ডিজিটাল স্বাক্ষর নয়।'
-                      : 'This is a visible image signature, not a cryptographic digital signature.'}
+                      ? 'এটি ছবির মতো দৃশ্যমান সই, ক্রিপ্টোগ্রাফিক ডিজিটাল স্বাক্ষর নয়। নিচে আসল ডিজিটাল সই আছে।'
+                      : 'This is a visible image signature, not a cryptographic one. The real digital signature is below.'}
                   </p>
+
+                  {/* ── a real, checkable signature ── */}
+                  <div className="rounded-xl border border-slate-700 bg-slate-900/60 p-3 space-y-2">
+                    <h4 className="text-xs font-bold text-white">
+                      {language === 'bn' ? 'আসল ডিজিটাল সই (সার্টিফিকেট দিয়ে)' : 'Real digital signature (with a certificate)'}
+                    </h4>
+                    <p className="text-[11px] text-slate-400">
+                      {language === 'bn'
+                        ? 'এই সই ফাইলের প্রতিটি বাইট ঢেকে রাখে, তাই সই করার পর কেউ কিছু বদলালে বা যোগ করলে রিডার তা ধরে ফেলে। আপনার সার্টিফিকেট ও পাসওয়ার্ড ব্রাউজারেই থাকে, কোথাও পাঠানো হয় না।'
+                        : 'The signature covers every byte of the file, so a reader detects anything changed or added afterwards. Your certificate and its password stay in this browser and are never sent anywhere.'}
+                    </p>
+                    <input
+                      type="file"
+                      accept=".p12,.pfx"
+                      onChange={async (e) => {
+                        const f = e.target.files?.[0];
+                        setCertInfo(null);
+                        setCertError(null);
+                        setCertBytes(f ? new Uint8Array(await f.arrayBuffer()) : null);
+                      }}
+                      className="w-full text-[11px] text-slate-300 file:mr-2 file:px-2 file:py-1 file:rounded file:border-0 file:bg-slate-800 file:text-slate-200"
+                    />
+                    <input
+                      type="password"
+                      value={certPass}
+                      onChange={(e) => { setCertPass(e.target.value); setCertInfo(null); setCertError(null); }}
+                      placeholder={language === 'bn' ? 'সার্টিফিকেটের পাসওয়ার্ড' : 'Certificate password'}
+                      className="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500"
+                    />
+                    <button
+                      type="button"
+                      disabled={!certBytes || !certPass || certBusy}
+                      onClick={checkCertificate}
+                      className="w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs text-slate-200 disabled:opacity-40"
+                    >
+                      {language === 'bn' ? 'সার্টিফিকেট দেখে নিন' : 'Check the certificate'}
+                    </button>
+                    {certError && <p className="text-[11px] text-rose-300">{certError}</p>}
+                    {certInfo && (
+                      <div className="rounded-lg bg-slate-950 border border-slate-800 p-2 space-y-1 text-[11px] text-slate-300">
+                        <p>{language === 'bn' ? 'কার নামে:' : 'Belongs to:'} <span className="text-slate-100">{certInfo.subject}</span></p>
+                        <p>{language === 'bn' ? 'কে দিয়েছে:' : 'Issued by:'} <span className="text-slate-100">{certInfo.issuer}</span></p>
+                        <p>{language === 'bn' ? 'মেয়াদ:' : 'Valid:'} {certInfo.validFrom} — {certInfo.validTo}</p>
+                        {certInfo.expired && (
+                          <p className="text-rose-300">
+                            {language === 'bn' ? 'এই সার্টিফিকেটের মেয়াদ নেই।' : 'This certificate is outside its own dates.'}
+                          </p>
+                        )}
+                        {certInfo.selfSigned && (
+                          <p className="text-amber-300">
+                            {language === 'bn'
+                              ? 'এটি নিজের তৈরি সার্টিফিকেট। সই হবে, কিন্তু Adobe Reader সবুজ টিক দেবে না — লিখবে "সই যাচাই করা যায়নি"। সবুজ টিকের জন্য CCA-অনুমোদিত কর্তৃপক্ষের সার্টিফিকেট লাগবে।'
+                              : 'This certificate issued itself. The signature will be made, but a reader will say "validity unknown" instead of showing a green tick. A green tick needs a certificate from a recognised authority.'}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      disabled={!certBytes || !certPass || certBusy || selectedFiles.length === 0}
+                      onClick={runDigitalSign}
+                      className="w-full px-2 py-2 rounded-lg bg-teal-500 text-slate-950 text-xs font-bold disabled:opacity-40"
+                    >
+                      {certBusy
+                        ? (language === 'bn' ? 'সই হচ্ছে…' : 'Signing…')
+                        : (language === 'bn' ? 'ডিজিটাল সই করুন' : 'Sign digitally')}
+                    </button>
+                  </div>
                 </div>
               )}
 

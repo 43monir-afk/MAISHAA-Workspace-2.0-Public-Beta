@@ -437,6 +437,16 @@ export interface AcroFormFillReport {
   embeddedBengaliFont: boolean;
 }
 
+/** Embed Noto Sans Bengali into a document, so Bengali can actually be drawn. */
+async function embedBengaliFont(doc: PDFDocument): Promise<PDFFont> {
+  const { default: fontkit } = await import('@pdf-lib/fontkit');
+  // fontkit's Indic shaper is compiled with generators, which need this runtime present.
+  await import(/* @vite-ignore */ 'regenerator-runtime/runtime.js' as string);
+  const { NOTO_SANS_BENGALI_BASE64 } = await import('../assets/fonts/notoSansBengaliBase64');
+  doc.registerFontkit(fontkit);
+  return doc.embedFont(base64ToFontBytes(NOTO_SANS_BENGALI_BASE64), { subset: true });
+}
+
 /** Decode the bundled base64 font without pulling in the PDF engine. */
 function base64ToFontBytes(b64: string): Uint8Array {
   const bin = typeof atob === 'function' ? atob(b64) : Buffer.from(b64, 'base64').toString('binary');
@@ -480,12 +490,7 @@ export async function fillPdfAcroForm(
   const wantsUnicode = Object.values(fieldValues).some((v) => typeof v === 'string' && needsUnicodeFont(v));
   let unicodeFont: PDFFont | undefined;
   if (wantsUnicode) {
-    const { default: fontkit } = await import('@pdf-lib/fontkit');
-    // fontkit's Indic shaper is compiled with generators, which need this runtime present.
-    await import(/* @vite-ignore */ 'regenerator-runtime/runtime.js' as string);
-    const { NOTO_SANS_BENGALI_BASE64 } = await import('../assets/fonts/notoSansBengaliBase64');
-    doc.registerFontkit(fontkit);
-    unicodeFont = await doc.embedFont(base64ToFontBytes(NOTO_SANS_BENGALI_BASE64), { subset: true });
+    unicodeFont = await embedBengaliFont(doc);
     report.embeddedBengaliFont = true;
   }
 
@@ -1103,6 +1108,14 @@ export interface SignOptions {
   position?: SignaturePosition;
   /** Signature width as % of page width (5-70). Default 25. */
   widthPercent?: number;
+  /** Optional line printed under the signature: who signed. */
+  signerName?: string;
+  /** Optional line: why it was signed. */
+  reason?: string;
+  /** Optional line: where it was signed. */
+  location?: string;
+  /** Print the date and time under the signature. */
+  withTimestamp?: boolean;
 }
 
 /**
@@ -1145,8 +1158,10 @@ export async function addSignature(file: File, options: SignOptions): Promise<Pd
   } else {
     const text = (sig.text || '').trim();
     if (!text) throw new Error('Signature text is empty. Please type your name.');
-    assertLatinText(text);
-    const font = await doc.embedFont(StandardFonts.TimesRomanItalic);
+    // The built-in italic face cannot draw Bengali, so a Bengali name gets the embedded Bengali font.
+    const font = needsUnicodeFont(text)
+      ? await embedBengaliFont(doc)
+      : await doc.embedFont(StandardFonts.TimesRomanItalic);
     const baseSize = 100;
     const baseW = font.widthOfTextAtSize(text, baseSize);
     aspect = font.heightAtSize(baseSize) / baseW;
@@ -1156,14 +1171,45 @@ export async function addSignature(file: File, options: SignOptions): Promise<Pd
     };
   }
 
+  const details: string[] = [];
+  if (options.signerName?.trim()) details.push(options.signerName.trim());
+  if (options.reason?.trim()) details.push(options.reason.trim());
+  if (options.location?.trim()) details.push(options.location.trim());
+  if (options.withTimestamp) {
+    // Built by hand rather than from toLocaleString, whose AM/PM and narrow spaces are not in every font.
+    const d = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    details.push(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`);
+  }
+  const detailSize = 8;
+  const detailFont = details.some((l) => needsUnicodeFont(l))
+    ? await embedBengaliFont(doc)
+    : await doc.embedFont(StandardFonts.Helvetica);
+
   for (const idx of targets) {
     const page = doc.getPage(idx);
     const { width, height } = page.getSize();
     const w = (width * widthPct) / 100;
     const h = w * aspect;
     const x = position.endsWith('left') ? margin : position.endsWith('right') ? width - margin - w : (width - w) / 2;
-    const y = position.startsWith('top') ? height - margin - h : position === 'center' ? (height - h) / 2 : margin;
+    const detailLines = details.length;
+    const detailsH = detailLines * (detailSize * 1.35);
+    const y = position.startsWith('top')
+      ? height - margin - h
+      : position === 'center'
+        ? (height - h) / 2 + detailsH
+        : margin + detailsH;
     draw(page, x, y, w);
+    // The lines below say who signed, why, where and when — plain facts, printed only when given.
+    details.forEach((line, i) => {
+      page.drawText(line, {
+        x,
+        y: y - (i + 1) * (detailSize * 1.35),
+        size: detailSize,
+        font: detailFont,
+        color: rgb(0.25, 0.27, 0.32),
+      });
+    });
   }
 
   const bytes = await doc.save();

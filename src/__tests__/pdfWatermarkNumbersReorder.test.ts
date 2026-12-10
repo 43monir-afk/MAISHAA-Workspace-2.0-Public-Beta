@@ -86,12 +86,33 @@ describe('Sign PDF (visual signature)', () => {
     expect(res.newSize).toBeGreaterThan(file.size);
   });
 
-  it('rejects empty signature, bad page and Bengali typed text', async () => {
+  it('rejects an empty signature and a page the file does not have', async () => {
     const file = await makePdf([300]);
     await expect(addSignature(file, { signature: { kind: 'text', text: ' ' } })).rejects.toThrow(/empty/);
-    await expect(addSignature(file, { signature: { kind: 'text', text: 'মনির' } })).rejects.toThrow(/English letters/);
     await expect(
       addSignature(file, { signature: { kind: 'text', text: 'A' }, pages: 5 })
     ).rejects.toThrow(/between 1 and 1/);
   });
+
+  it('draws a typed Bengali name instead of refusing it', async () => {
+    const file = await makePdf([300]);
+    const res = await addSignature(file, { signature: { kind: 'text', text: 'মনির' } });
+    // the Bengali font is embedded for it, which a plain Latin signature does not need
+    const plain = await addSignature(file, { signature: { kind: 'text', text: 'Monir' } });
+    expect(res.newSize).toBeGreaterThan(plain.newSize);
+  }, 60000);
+
+  it('prints the details asked for under the signature', async () => {
+    const file = await makePdf([300]);
+    const bare = await addSignature(file, { signature: { kind: 'text', text: 'Monir' } });
+    const detailed = await addSignature(file, {
+      signature: { kind: 'text', text: 'Monir' },
+      signerName: 'Monir Hossain',
+      reason: 'I approve this',
+      location: 'Dhaka',
+      withTimestamp: true,
+    });
+    // the content stream is compressed, so the detail lines show as extra bytes rather than readable text
+    expect(detailed.newSize).toBeGreaterThan(bare.newSize);
+  }, 60000);
 });
