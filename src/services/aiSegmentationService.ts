@@ -237,6 +237,30 @@ const IMGLY_TIMEOUT_MS = 90_000;
  * Executes @imgly/background-removal IS-Net salient object segmentation.
  * Used for general objects, products, animals, and furniture.
  */
+const IMGLY_CDN = 'https://staticimgly.com/@imgly/background-removal-data/1.7.0/dist/';
+let imglyPathPromise: Promise<string> | null = null;
+
+/** Use our own copy of the model (public/imgly) when it has been installed, otherwise the public CDN. */
+export function resolveImglyPublicPath(): Promise<string> {
+  if (!imglyPathPromise) {
+    imglyPathPromise = (async () => {
+      try {
+        const res = await fetch('/imgly/resources.json', { method: 'HEAD', signal: AbortSignal.timeout(3000) });
+        const type = res.headers.get('content-type') || '';
+        if (res.ok && /json/i.test(type)) return `${window.location.origin}/imgly/`;
+      } catch {
+        /* fall through to the CDN */
+      }
+      return IMGLY_CDN;
+    })();
+  }
+  return imglyPathPromise;
+}
+
+export function resetImglyPathCacheForTests(): void {
+  imglyPathPromise = null;
+}
+
 export async function executeImglySegmentation(
   file: File | Blob,
   imgElement: HTMLImageElement,
@@ -266,7 +290,7 @@ export async function executeImglySegmentation(
   try {
     aiBlob = await Promise.race([
       imglyRemoveBg(file, {
-        publicPath: 'https://staticimgly.com/@imgly/background-removal-data/1.7.0/dist/',
+        publicPath: await resolveImglyPublicPath(),
         model: modelChoice,
         device: 'cpu',
       }),
