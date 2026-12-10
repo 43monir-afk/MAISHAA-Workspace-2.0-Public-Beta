@@ -19,6 +19,7 @@ import {
   ZoomOut,
   Search,
   LayoutGrid,
+  MessageSquare,
   Keyboard,
   Download,
   Upload,
@@ -47,6 +48,9 @@ import {
   loadPdfJsDocument,
   movePageBytes,
   newOpId,
+  listAnnotations,
+  removeAnnotations,
+  type ExistingAnnotation,
   safeLinkUrl,
   readPageInfos,
   renderPdfPage,
@@ -63,7 +67,7 @@ import { downloadFileOnce } from '../../utils/downloadHelper';
 /** The letter that picks each tool. The handler and the shortcut sheet both read this, so they cannot drift. */
 export const TOOL_KEYS: Record<string, Tool> = {
   v: 'select', t: 'text', w: 'whiteout', h: 'highlight', u: 'underline',
-  s: 'strike', d: 'draw', r: 'rect', o: 'ellipse', l: 'line', a: 'arrow', k: 'link',
+  s: 'strike', d: 'draw', r: 'rect', o: 'ellipse', l: 'line', a: 'arrow', k: 'link', n: 'note',
 };
 
 /** The shortcut list, shown by pressing ?. Its tool rows are checked against TOOL_KEYS by a test. */
@@ -80,6 +84,7 @@ export const SHORTCUTS: [string, string, string][] = [
   ['L', 'রেখা', 'Line'],
   ['A', 'তীর', 'Arrow'],
   ['K', 'লিংক', 'Link'],
+  ['N', 'নোট', 'Sticky note'],
   ['+ / −', 'বড় / ছোট করুন', 'Zoom in / out'],
   ['0', 'জুম আগের মাপে', 'Reset zoom'],
   ['Ctrl+Z', 'আগের অবস্থায়', 'Undo'],
@@ -96,6 +101,7 @@ type Tool =
   | 'image'
   | 'whiteout'
   | 'link'
+  | 'note'
   | 'check'
   | 'cross'
   | 'highlight'
@@ -142,6 +148,7 @@ const TOOL_DEFAULT_COLOR: Partial<Record<Tool, string>> = {
   ellipse: '#e11d48',
   line: '#e11d48',
   arrow: '#e11d48',
+  note: '#fbbf24',
 };
 
 /** Read any browser-decodable image and return PNG/JPEG bytes that pdf-lib can embed. */
@@ -233,6 +240,7 @@ interface PageViewProps {
   size: number;
   strokeWidth: number;
   linkUrl: string;
+  noteText: string;
   ops: EditOp[];
   items: PageTextItem[] | undefined;
   selectedId: string | null;
@@ -363,6 +371,12 @@ function PageView(p: PageViewProps) {
       p.onAddOp({ id: newOpId(), kind: 'shape', shape: d.kind, page: pageNo, x: d.x0, y: d.y0, w: d.x1 - d.x0, h: d.y1 - d.y0, color: p.color, width: sw });
       return;
     }
+    // A note is dropped at a point, so it is placed before the "too small to be a drag" guard below.
+    if (d.kind === 'note') {
+      if (!p.noteText.trim()) return;
+      p.onAddOp({ id: newOpId(), kind: 'note', page: pageNo, x: d.x0, y: d.y0, text: p.noteText.trim(), color: p.color });
+      return;
+    }
     if (w * info.width < 3 || h * info.height < 3) return;
     if (d.kind === 'whiteout') p.onAddOp({ id: newOpId(), kind: 'whiteout', page: pageNo, x, y, w, h });
     else if (d.kind === 'highlight' || d.kind === 'underline' || d.kind === 'strike')
@@ -372,7 +386,7 @@ function PageView(p: PageViewProps) {
     else if (d.kind === 'link') {
       if (!safeLinkUrl(p.linkUrl)) return;
       p.onAddOp({ id: newOpId(), kind: 'link', page: pageNo, x, y, w, h, url: p.linkUrl.trim() });
-    } else if (d.kind === 'check' || d.kind === 'cross')
+        } else if (d.kind === 'check' || d.kind === 'cross')
       p.onAddOp({ id: newOpId(), kind: 'stamp', stamp: d.kind, page: pageNo, x, y, w, h, color: p.color });
   };
 
@@ -556,6 +570,20 @@ function PageView(p: PageViewProps) {
               </div>
             );
           }
+          if (op.kind === 'note') {
+            // A sticky note has no box on the page, only a place: show the marker where it will sit.
+            const sz = 18 * scale;
+            return (
+              <div
+                key={op.id}
+                title={op.text}
+                onPointerDown={(e) => startOpDrag(e, op)}
+                style={{ position: 'absolute', left: op.x * W, top: op.y * H - sz, width: sz, height: sz, background: op.color, borderRadius: 3, cursor: tool === 'select' ? 'move' : undefined, pointerEvents: ptr, boxShadow: '0 1px 3px rgba(0,0,0,0.45)', ...selStyle(op.id) }}
+              >
+                <MessageSquare className="w-full h-full p-[2px] text-slate-900" />
+              </div>
+            );
+          }
           if (op.kind === 'textEdit') {
             const fs = op.size * scale;
             const tx = op.x * W;
@@ -679,13 +707,15 @@ export default function PdfEditor({ language, initialFile }: PdfEditorProps) {
   const [size, setSize] = useState(14);
   const [strokeWidth, setStrokeWidth] = useState(2);
   const [linkUrl, setLinkUrl] = useState('https://');
+  const [noteText, setNoteText] = useState('');
   const [scale, setScale] = useState(1.2);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [pendingImage, setPendingImage] = useState<PendingImage | null>(null);
-  const [panel, setPanel] = useState<'none' | 'find' | 'pages' | 'sign'>('none');
+  const [panel, setPanel] = useState<'none' | 'find' | 'pages' | 'sign' | 'annots'>('none');
   const [showKeys, setShowKeys] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
+  const [annots, setAnnots] = useState<ExistingAnnotation[] | null>(null);
   const [signPng, setSignPng] = useState<Uint8Array | null>(null);
 
   const [textItems, setTextItems] = useState<Record<number, PageTextItem[]>>({});
@@ -830,6 +860,21 @@ export default function PdfEditor({ language, initialFile }: PdfEditorProps) {
   }, [pushHistory]);
 
   const selected = ops.find((o) => o.id === selectedId) || null;
+
+  // The notes in the file, read fresh each time the panel is opened. Edits that have not been applied yet are
+  // baked in first, so a note just placed is in the list rather than missing from it.
+  useEffect(() => {
+    if (panel !== 'annots' || !bytes) return;
+    let alive = true;
+    setAnnots(null);
+    (async () => {
+      const src = ops.length ? await applyEdits(bytes, ops) : bytes;
+      return listAnnotations(src);
+    })()
+      .then((a) => { if (alive) setAnnots(a); })
+      .catch(() => { if (alive) setAnnots([]); });
+    return () => { alive = false; };
+  }, [panel, bytes, ops]);
 
   // Which page is on screen, so the thumbnail list can show where you are.
   useEffect(() => {
@@ -1191,6 +1236,7 @@ export default function PdfEditor({ language, initialFile }: PdfEditorProps) {
     draw: ['আঁকা', 'Drawing'],
     shape: ['আকৃতি', 'Shape'],
     link: ['লিংক', 'Link'],
+    note: ['নোট', 'Sticky note'],
     stamp: ['টিক/ক্রস', 'Stamp'],
     image: ['ছবি', 'Image'],
   };
@@ -1314,9 +1360,15 @@ export default function PdfEditor({ language, initialFile }: PdfEditorProps) {
           {toolBtn('check', Check, tr('টিক', 'Check'))}
           {toolBtn('cross', X, tr('ক্রস', 'Cross'))}
           {toolBtn('link', Link2, tr('লিংক', 'Link'))}
+          {toolBtn('note', MessageSquare, tr('নোট', 'Note'))}
           {tool === 'link' && (
             <input type="url" value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} aria-label={tr('লিংকের ঠিকানা', 'Link address')}
               placeholder="https://, mailto:, tel:" className={`w-44 px-2 py-1.5 rounded-lg bg-slate-900 border text-[11px] ${safeLinkUrl(linkUrl) ? 'border-slate-700 text-slate-200' : 'border-rose-500 text-rose-300'}`} />
+          )}
+          {tool === 'note' && (
+            <input type="text" value={noteText} onChange={(e) => setNoteText(e.target.value)} aria-label={tr('নোটের লেখা', 'Note text')}
+              placeholder={tr('নোটে যা লিখবেন, তারপর পাতায় ক্লিক করুন', 'Note text, then click on the page')}
+              className="w-64 px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-[11px] text-slate-200" />
           )}
           <span className="w-px h-8 bg-slate-800 mx-1" />
           {iconBtn(undo, Undo2, tr('আগের অবস্থায়', 'Undo'), busy || undoStack.length === 0)}
@@ -1327,6 +1379,10 @@ export default function PdfEditor({ language, initialFile }: PdfEditorProps) {
           <button type="button" onClick={() => setPanel(panel === 'find' ? 'none' : 'find')} aria-pressed={panel === 'find'}
             className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-[11px] border ${panel === 'find' ? 'bg-teal-500 text-slate-950 border-teal-400 font-bold' : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'}`}>
             <Search className="w-4 h-4" /> {tr('খুঁজুন ও বদলান', 'Find & Replace')}
+          </button>
+          <button type="button" onClick={() => setPanel(panel === 'annots' ? 'none' : 'annots')} aria-pressed={panel === 'annots'}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-[11px] border ${panel === 'annots' ? 'bg-teal-500 text-slate-950 border-teal-400 font-bold' : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'}`}>
+            <MessageSquare className="w-4 h-4" /> {tr('নোট ও মন্তব্য', 'Notes & comments')}
           </button>
           <button type="button" onClick={() => setShowKeys((v) => !v)} aria-pressed={showKeys}
             title={tr('কীবোর্ড শর্টকাট (?)', 'Keyboard shortcuts (?)')}
@@ -1413,6 +1469,44 @@ export default function PdfEditor({ language, initialFile }: PdfEditorProps) {
               </div>
             )}
 
+            {panel === 'annots' && (
+              <div className="space-y-2 text-xs text-slate-300">
+                <h4 className="font-semibold text-white">{tr('ফাইলে থাকা নোট ও মন্তব্য', 'Notes and comments in this file')}</h4>
+                <p className="text-[11px] text-slate-500">
+                  {tr('নোটে এমন কথা থাকতে পারে যা পাতায় দেখা যায় না। ফাইল পাঠানোর আগে দেখে নিন।',
+                      'A note can carry words the page does not show. Worth reading before you send the file.')}
+                </p>
+                {annots === null && <p className="text-[11px] text-slate-400">{tr('পড়া হচ্ছে…', 'Reading…')}</p>}
+                {annots?.length === 0 && <p className="text-[11px] text-slate-400">{tr('কোনো নোট নেই।', 'No notes in this file.')}</p>}
+                {annots?.map((a) => (
+                  <div key={`${a.page}:${a.index}`} className="p-2 rounded-lg bg-slate-950/60 border border-slate-800 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">{a.subtype}</span>
+                      <span className="text-[10px] text-slate-500">{tr('পাতা', 'Page')} {a.page}</span>
+                    </div>
+                    {a.contents && <p className="text-[11px] text-slate-200 break-words">{a.contents}</p>}
+                    {a.author && <p className="text-[10px] text-slate-500">— {a.author}</p>}
+                    {a.subtype === 'Widget'
+                      ? <p className="text-[10px] text-slate-500">{tr('এটি ফর্মের ঘর, মোছা হবে না।', 'This is a form field and is left alone.')}</p>
+                      : (
+                        <button type="button" disabled={busy}
+                          onClick={() => runPageOp((b) => removeAnnotations(b, [{ page: a.page, index: a.index }]))}
+                          className="px-2 py-1 rounded bg-red-500/15 text-red-300 border border-red-500/30 hover:bg-red-500/25 disabled:opacity-40">
+                          {tr('এটি মুছুন', 'Remove this')}
+                        </button>
+                      )}
+                  </div>
+                ))}
+                {!!annots?.some((a) => a.subtype !== 'Widget') && (
+                  <button type="button" disabled={busy}
+                    onClick={() => runPageOp((b) => removeAnnotations(b, 'all'))}
+                    className="w-full px-2 py-1.5 rounded-lg bg-red-500/15 text-red-300 border border-red-500/30 hover:bg-red-500/25 disabled:opacity-40">
+                    {tr('সব নোট মুছুন (ফর্মের ঘর থাকবে)', 'Remove every note (form fields stay)')}
+                  </button>
+                )}
+              </div>
+            )}
+
             {panel === 'pages' && (
               <div className="space-y-2">
                 <h4 className="text-xs font-semibold text-white">{tr('পৃষ্ঠাসমূহ', 'Pages')} ({pages.length})</h4>
@@ -1457,6 +1551,7 @@ export default function PdfEditor({ language, initialFile }: PdfEditorProps) {
               size={size}
               strokeWidth={strokeWidth}
               linkUrl={linkUrl}
+              noteText={noteText}
               ops={ops.filter((o) => o.page === i + 1)}
               items={textItems[i + 1]}
               selectedId={selectedId}

@@ -14,7 +14,7 @@
  *  - New text uses the built-in fonts (Helvetica / Times / Courier). Non-Latin text (for example Bengali)
  *    is drawn by the browser into an image so the letters are shaped correctly; that text is not selectable.
  */
-import { PDFDocument, PDFName, PDFString, StandardFonts, rgb, degrees, LineCapStyle, type PDFFont } from 'pdf-lib';
+import { PDFDocument, PDFHexString, PDFName, PDFString, StandardFonts, rgb, degrees, LineCapStyle, type PDFFont } from 'pdf-lib';
 import * as pdfjsLib from 'pdfjs-dist';
 import { configurePdfJsWorker } from './pdfToImageService';
 import { hexToRgb } from './pdfService';
@@ -38,6 +38,7 @@ export type EditOp =
   | (OpBase & { kind: 'draw'; points: { x: number; y: number }[]; color: string; width: number })
   | (OpBase & { kind: 'shape'; shape: 'rect' | 'ellipse' | 'line' | 'arrow'; x: number; y: number; w: number; h: number; color: string; width: number; fill?: string })
   | (OpBase & { kind: 'link'; x: number; y: number; w: number; h: number; url: string })
+  | (OpBase & { kind: 'note'; x: number; y: number; text: string; color: string })
   | (OpBase & { kind: 'stamp'; stamp: 'check' | 'cross'; x: number; y: number; w: number; h: number; color: string })
   | (OpBase & { kind: 'image'; x: number; y: number; w: number; h: number; bytes: Uint8Array; mime: 'image/png' | 'image/jpeg' });
 
@@ -583,6 +584,29 @@ async function applyEditsCore(bytes: Uint8Array, ops: EditOp[], jobs: BengaliJob
         break;
       }
 
+      case 'note': {
+        // A sticky note: a real PDF Text annotation, so a reader shows it as a note the person can open,
+        // and nothing is painted onto the page itself. Its text is written as UTF-16, so Bengali survives.
+        const x = X(op.x), y = Y(op.y);
+        const s = 18; // the icon's own size, in points
+        const c = col(op.color);
+        const annot = doc.context.obj({
+          Type: 'Annot',
+          Subtype: 'Text',
+          Name: 'Comment',
+          Rect: [x, y - s, x + s, y],
+          Contents: PDFHexString.fromText(op.text || ''),
+          C: [c.red, c.green, c.blue],
+          F: 4, // print the note
+          Open: false,
+        });
+        const ref = doc.context.register(annot);
+        const existing = page.node.lookup(PDFName.of('Annots'));
+        if (existing && (existing as any).push) (existing as any).push(ref);
+        else page.node.set(PDFName.of('Annots'), doc.context.obj([ref]));
+        break;
+      }
+
       case 'stamp': {
         const x = X(op.x), y = Y(op.y + op.h), w = op.w * box.width, h = op.h * box.height;
         const th = Math.max(1.5, Math.min(w, h) * 0.12);
@@ -655,5 +679,82 @@ export async function movePageBytes(bytes: Uint8Array, from: number, to: number)
 export async function createBlankPdf(): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.addPage([595.28, 841.89]);
+  return doc.save();
+}
+
+// ───────────────────────── Annotations already in the file ─────────────────────────
+
+export interface ExistingAnnotation {
+  page: number;
+  index: number;
+  /** The PDF's own name for the kind: Text, Highlight, Square, FreeText, Link, Widget … */
+  subtype: string;
+  /** The note's words, when it has any. */
+  contents: string;
+  /** Who wrote it, when the file says. */
+  author: string;
+}
+
+/** Decode a PDF string, which may be UTF-16 with a byte-order mark or plain Latin-1. */
+function pdfTextOf(v: unknown): string {
+  const raw = (v as { decodeText?: () => string } | undefined)?.decodeText?.();
+  return typeof raw === 'string' ? raw : '';
+}
+
+/**
+ * Every annotation already in a PDF: comments, highlights, stamps and form widgets.
+ * Reading them matters before sharing a file — a note somebody left can carry more than the page shows.
+ */
+export async function listAnnotations(bytes: Uint8Array): Promise<ExistingAnnotation[]> {
+  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+  const out: ExistingAnnotation[] = [];
+  doc.getPages().forEach((page, p) => {
+    const annots = page.node.lookup(PDFName.of('Annots')) as { asArray?: () => unknown[] } | undefined;
+    const arr = annots?.asArray?.() ?? [];
+    arr.forEach((ref, i) => {
+      const dict = doc.context.lookup(ref as never) as
+        | { get?: (k: unknown) => unknown } | undefined;
+      if (!dict?.get) return;
+      const sub = dict.get(PDFName.of('Subtype')) as { asString?: () => string } | undefined;
+      out.push({
+        page: p + 1,
+        index: i,
+        subtype: (sub?.asString?.() || '/Unknown').replace(/^\//, ''),
+        contents: pdfTextOf(dict.get(PDFName.of('Contents'))),
+        author: pdfTextOf(dict.get(PDFName.of('T'))),
+      });
+    });
+  });
+  return out;
+}
+
+/**
+ * Remove annotations from a PDF. With no `keep` filter every annotation goes; otherwise the ones whose
+ * page and index appear in `remove` go and the rest stay. Form fields (Widget) are left alone unless they
+ * are named, because dropping them would break a form the person may still need.
+ */
+export async function removeAnnotations(
+  bytes: Uint8Array,
+  remove: { page: number; index: number }[] | 'all',
+): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+  const wanted = remove === 'all' ? null : new Set(remove.map((r) => `${r.page}:${r.index}`));
+
+  doc.getPages().forEach((page, p) => {
+    const annots = page.node.lookup(PDFName.of('Annots')) as { asArray?: () => unknown[] } | undefined;
+    const arr = annots?.asArray?.();
+    if (!arr || arr.length === 0) return;
+    const keep = arr.filter((ref, i) => {
+      if (wanted) return !wanted.has(`${p + 1}:${i}`);
+      // "all" leaves form widgets in place: removing them would empty the form.
+      const dict = doc.context.lookup(ref as never) as { get?: (k: unknown) => unknown } | undefined;
+      const sub = (dict?.get?.(PDFName.of('Subtype')) as { asString?: () => string } | undefined)?.asString?.();
+      return sub === '/Widget';
+    });
+    if (keep.length === arr.length) return;
+    if (keep.length === 0) page.node.delete(PDFName.of('Annots'));
+    else page.node.set(PDFName.of('Annots'), doc.context.obj(keep as never[]));
+  });
+
   return doc.save();
 }

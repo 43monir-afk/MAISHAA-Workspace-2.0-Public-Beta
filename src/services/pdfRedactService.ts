@@ -111,3 +111,71 @@ export async function redactPdf(
   const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/pdf' });
   return { blob, originalSize: file.size, newSize: blob.size, pageCount: total, redactedPages: pages };
 }
+
+// ───────────────────────── Finding what to hide ─────────────────────────
+
+/** Ready-made patterns for the things people most often need to hide in Bangladesh. */
+export const REDACT_PATTERNS: Record<string, RegExp> = {
+  /** National ID: 10, 13 or 17 digits, optionally spaced in groups. */
+  nid: /\b(?:\d[\d\s-]{8,22}\d)\b/g,
+  /** Bangladeshi mobile number, with or without +88. */
+  phone: /(?:\+?88)?0?1[3-9]\d{8}\b/g,
+  email: /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g,
+};
+
+/**
+ * Boxes over every place the given text appears.
+ *
+ * The box is worked out from the run's own box, assuming the characters are evenly wide. That is only an
+ * estimate, so each box is widened by a character on both sides and the caller is expected to show them on the
+ * page before anything is applied — a box that covers too much is a nuisance, one that covers too little is a
+ * leak. The boxes are never applied on their own.
+ */
+export async function findRedactRects(
+  bytes: Uint8Array,
+  opts: { query?: string; pattern?: keyof typeof REDACT_PATTERNS; matchCase?: boolean },
+): Promise<RedactRect[]> {
+  const { loadPdfJsDocument, readPageInfos, extractPageTextItems } = await import('./pdfEditorService');
+  const query = (opts.query || '').trim();
+  const rx = opts.pattern ? REDACT_PATTERNS[opts.pattern] : null;
+  if (!query && !rx) throw new Error('Type the text to hide, or choose one of the ready-made patterns.');
+
+  const doc = await loadPdfJsDocument(bytes.slice());
+  const infos = await readPageInfos(doc);
+  const out: RedactRect[] = [];
+
+  for (let p = 1; p <= infos.length; p++) {
+    for (const item of await extractPageTextItems(doc, p)) {
+      const hay = opts.matchCase ? item.str : item.str.toLowerCase();
+      const spans: [number, number][] = [];
+
+      if (rx) {
+        rx.lastIndex = 0;
+        for (let m = rx.exec(item.str); m; m = rx.exec(item.str)) {
+          spans.push([m.index, m[0].length]);
+          if (m[0].length === 0) rx.lastIndex++;
+        }
+      } else {
+        const needle = opts.matchCase ? query : query.toLowerCase();
+        for (let i = hay.indexOf(needle); i !== -1; i = hay.indexOf(needle, i + needle.length)) {
+          spans.push([i, needle.length]);
+        }
+      }
+
+      const len = item.str.length || 1;
+      for (const [start, count] of spans) {
+        const charW = item.w / len;
+        const left = Math.max(0, item.x + charW * start - charW);
+        const right = Math.min(1, item.x + charW * (start + count) + charW);
+        out.push({
+          page: p,
+          x: left,
+          y: Math.max(0, item.y),
+          w: Math.max(charW, right - left),
+          h: Math.min(1 - Math.max(0, item.y), item.h),
+        });
+      }
+    }
+  }
+  return out;
+}
