@@ -932,7 +932,7 @@ export default function PdfEditor({ language, initialFile }: PdfEditorProps) {
       pushHistory();
       setOps((o) => [...o.map((x) => (patches.has(x.id) ? ({ ...x, text: patches.get(x.id)! } as EditOp) : x)), ...fresh]);
       setFound(null);
-      setNotice(tr(`${total}টি লেখা বদলানো হয়েছে। নতুন লেখা সাধারণ ফন্টে বসে, পুরোনো লেখা সাদা বাক্সে ঢাকা থাকে।`, `${total} text piece(s) replaced. New text uses a standard font; the old text is covered with a white box.`));
+      setNotice(tr(`${total}টি লেখা বদলানো হয়েছে। যেখানে সম্ভব মূল লেখাই বদলে যায়; না পারলে পুরোনো লেখা সাদা বাক্সে ঢেকে নতুন লেখা বসে।`, `${total} text piece(s) replaced. Where possible the original text itself is changed; otherwise the old text is covered with a white box and new text is drawn on top.`));
     } catch (e) {
       fail(e);
     } finally {
@@ -1229,8 +1229,8 @@ export default function PdfEditor({ language, initialFile }: PdfEditorProps) {
         <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-400/80" />
         <span>
           {tr(
-            'লেখা এডিট, বদলানো ও সাদা বাক্স পুরোনো লেখা শুধু ঢেকে দেয়, ফাইলের ভেতর থেকে মোছে না (কপি করলে পাওয়া যেতে পারে)। স্থায়ীভাবে লুকাতে "তথ্য লুকান (Redact)" ব্যবহার করুন। ঘোরানো পৃষ্ঠায় এডিট করা যায় না।',
-            'Edit text, Replace and Whiteout only cover the old content; they do not remove it from the file (it may still be copyable). To hide something permanently use Redact PDF. Rotated pages cannot be edited.'
+            'ইংরেজি লেখা একই ফন্ট ও সাইজে রাখলে মূল লেখাই বদলে যায়। অন্য ক্ষেত্রে (সাদা বাক্স, ফন্ট বা সাইজ বদল) পুরোনো লেখা শুধু ঢাকা পড়ে, ফাইল থেকে মোছে না — কপি করলে পাওয়া যেতে পারে। স্থায়ীভাবে লুকাতে "তথ্য লুকান (Redact)" ব্যবহার করুন। ঘোরানো পৃষ্ঠায় এডিট করা যায় না।',
+            'English text keeps the same font and size, so the original text itself is changed. Otherwise (whiteout, or a changed font or size) the old text is only covered, not removed — it may still be copyable. To hide something permanently use Redact PDF. Rotated pages cannot be edited.'
           )}
         </span>
       </p>
