@@ -65,4 +65,29 @@ describe('pdf-engine capability tests', () => {
     expect(() => doc.listText(5)).toThrow(/does not exist/);
     doc.close();
   });
+
+  it('6. true redaction removes the hidden text and keeps the other line', async () => {
+    const d = await PDFDocument.create();
+    const f = await d.embedFont(StandardFonts.Helvetica);
+    const p = d.addPage([400, 200]);
+    p.drawText('Secret 12345 here', { x: 20, y: 150, size: 14, font: f });
+    p.drawText('Public line stays', { x: 20, y: 100, size: 14, font: f });
+    const doc = await PdfEngineDoc.open(await d.save(), wasm);
+    doc.redactRect(0, { left: 15, bottom: 140, right: 300, top: 170 });
+    const saved = doc.save();
+    doc.close();
+    const re = await PdfEngineDoc.open(saved, wasm);
+    const texts = re.listText(0).map((t) => t.text).join('|');
+    re.close();
+    expect(texts).not.toContain('Secret');
+    expect(texts).not.toContain('12345');
+    expect(texts).toContain('Public line stays');
+    expect(Buffer.from(saved).includes(Buffer.from('12345'))).toBe(false);
+  });
+
+  it('7. an empty redaction box is refused', async () => {
+    const doc = await PdfEngineDoc.open(await sample(), wasm);
+    expect(() => doc.redactRect(0, { left: 10, bottom: 10, right: 10, top: 10 })).toThrow(/empty/);
+    doc.close();
+  });
 });

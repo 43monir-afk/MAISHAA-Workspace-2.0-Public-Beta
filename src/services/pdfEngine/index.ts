@@ -235,6 +235,26 @@ export class PdfEngineDoc {
     }
   }
 
+  /**
+   * True redaction: text and graphics under the box are removed from the file (not just covered)
+   * and a black box is drawn. Coordinates are PDF points, origin bottom-left.
+   */
+  redactRect(pageIndex: number, box: { left: number; bottom: number; right: number; top: number }): void {
+    const m = this.m, W = m.pdfium.wasmExports;
+    if (!(box.right > box.left && box.top > box.bottom)) throw new Error('The redaction box is empty.');
+    this.withPage(pageIndex, (page) => {
+      const r = W.malloc(16);
+      try {
+        // FS_RECTF order: left, top, right, bottom
+        new Float32Array(rt(m).HEAPU8.buffer, r, 4).set([box.left, box.top, box.right, box.bottom]);
+        if (!m.EPDFText_RedactInRect(page, r, true, true)) throw new Error('The redaction could not be applied.');
+        m.FPDFPage_GenerateContent(page);
+      } finally {
+        W.free(r);
+      }
+    });
+  }
+
   /** Save to a new PDF file. */
   save(): Uint8Array {
     const m = this.m, W = m.pdfium.wasmExports;
