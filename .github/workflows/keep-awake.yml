@@ -1,0 +1,36 @@
+# Keeps the site awake during the hours people actually visit.
+#
+# Render spins a free web service down after 15 minutes without traffic, and the next visitor then waits
+# about a minute looking at a blank page. A request every few minutes prevents that.
+#
+# Why not around the clock: Render grants 750 free instance hours per MONTH per workspace, shared by every
+# free service in it, and suspends them ALL for the rest of the month once those hours run out. A month is
+# about 730 hours, so keeping one service up day and night would spend the whole allowance on it and take the
+# other services down with it. The window below is 02:00-17:00 UTC, which is 08:00-23:00 in Dhaka: about 450
+# hours a month, leaving room for the rest.
+#
+# To change the hours, edit the two numbers in the cron line. To ping more often, lower the 10.
+# GitHub disables a scheduled workflow after 60 days without activity in the repository; a commit re-enables
+# it. It can also run a few minutes late when GitHub is busy, which is why the gap is 10 minutes and not 14.
+name: Keep the site awake
+
+on:
+  schedule:
+    - cron: '*/10 2-17 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Request the home page
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 90 https://workspace.maishaa.bd/)
+          echo "workspace.maishaa.bd answered $code"
+          # A 5xx means the service is waking up rather than broken, so it is not treated as a failure.
+          if [ "$code" = "000" ]; then
+            echo "No answer at all — the site may be down." >&2
+            exit 1
+          fi
