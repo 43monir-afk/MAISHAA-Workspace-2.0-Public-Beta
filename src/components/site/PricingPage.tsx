@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Check, Minus, Crown, Download } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useWorkspace } from '../../context/WorkspaceContext';
-import { PLAN_COMPARISON } from '../../config/plans';
+import { PLAN_COMPARISON, PRO_PRICES, PRO_CURRENCY, PRO_RECOMMENDED } from '../../config/plans';
 import { fetchSite } from '../../services/authService';
 import { Card, GhostButton, PageShell, PlanBadge, PrimaryButton } from './ui';
 
@@ -63,6 +63,38 @@ export const PricingPage: React.FC = () => {
           <p className="mt-2 text-sm text-slate-300">
             {bn ? 'সব ফিচার + পিসি অ্যাপে সম্পূর্ণ আনলক। লাইসেন্স কী দিয়ে চালু হয়।' : 'Every feature, plus the full desktop app. Activated with a licence key.'}
           </p>
+
+          <div className="mt-4 space-y-2">
+            {PRO_PRICES.map((pr) => {
+              const best = pr.id === PRO_RECOMMENDED;
+              return (
+                <div
+                  key={pr.id}
+                  className={`flex items-baseline justify-between gap-3 rounded-xl border px-3 py-2.5 ${
+                    best ? 'border-amber-400/60 bg-amber-400/10' : 'border-slate-700 bg-slate-900/50'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs text-slate-400">
+                      {bn ? pr.labelBn : pr.labelEn}
+                      {best && (
+                        <span className="ml-2 rounded px-1.5 py-0.5 text-[10px] font-bold text-amber-200 bg-amber-400/20">
+                          {bn ? 'সবচেয়ে জনপ্রিয়' : 'Most popular'}
+                        </span>
+                      )}
+                    </p>
+                    {(bn ? pr.noteBn : pr.noteEn) && (
+                      <p className="text-[11px] text-slate-500">{bn ? pr.noteBn : pr.noteEn}</p>
+                    )}
+                  </div>
+                  <p className="shrink-0 text-xl font-black text-white">
+                    {PRO_CURRENCY}{pr.amount.toLocaleString(bn ? 'bn-BD' : 'en-US')}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+
           <div className="mt-5 flex flex-wrap gap-2.5">
             {plan === 'pro' ? (
               <p className="text-xs text-amber-300 font-semibold">{bn ? 'আপনার Pro সক্রিয় আছে' : 'Your Pro plan is active'}</p>

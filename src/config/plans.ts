@@ -136,3 +136,62 @@ export function isProModule(moduleId: string): boolean {
 export function isProPdfTab(tabId: string): boolean {
   return PRO_PDF_TABS.includes(tabId);
 }
+
+/**
+ * What Pro costs.
+ *
+ * One place, so a price change means editing this block and nothing else.
+ *
+ * The numbers were set against what comparable software actually sells for in Bangladesh, not against the
+ * international price of the same kind of tool. Those are far apart: iLovePDF Premium is about US$60 a year
+ * and Smallpdf Pro about US$108, which is roughly ৳7,000–13,000 — several times what software sells for here.
+ * Local benchmarks used: Microsoft 365 at ৳750–1,800, Google AI Pro at ৳650–1,990, Gamma AI Pro at ৳1,500,
+ * and HisabNikash accounting at ৳999 a year. The yearly price sits inside that band.
+ *
+ * `days` is what the admin panel puts in a licence key, so the key's life matches the price it was sold at.
+ */
+export interface ProPrice {
+  id: 'monthly' | 'yearly' | 'lifetime';
+  /** Price in taka. */
+  amount: number;
+  /** How long a key bought at this price lasts. null = no expiry. */
+  days: number | null;
+  labelBn: string;
+  labelEn: string;
+  /** Shown under the price, e.g. what it works out to per month. */
+  noteBn?: string;
+  noteEn?: string;
+}
+
+export const PRO_CURRENCY = '৳';
+
+export const PRO_PRICES: ProPrice[] = [
+  {
+    id: 'monthly',
+    amount: 199,
+    days: 30,
+    labelBn: 'প্রতি মাসে',
+    labelEn: 'per month',
+  },
+  {
+    id: 'yearly',
+    amount: 1499,
+    days: 365,
+    labelBn: 'প্রতি বছরে',
+    labelEn: 'per year',
+    noteBn: 'মাসে প্রায় ৳১২৫ — মাসে মাসে কেনার চেয়ে ৩৭% কম',
+    noteEn: 'about ৳125 a month — 37% less than paying monthly',
+  },
+  {
+    id: 'lifetime',
+    amount: 3999,
+    days: null,
+    labelBn: 'একবারে, আজীবন',
+    labelEn: 'once, for life',
+    noteBn: 'মেয়াদ নেই, নবায়ন নেই',
+    noteEn: 'no expiry, no renewal',
+  },
+];
+
+/** The plan shown first, because it is the one most people should buy. */
+export const PRO_RECOMMENDED: ProPrice['id'] = 'yearly';
