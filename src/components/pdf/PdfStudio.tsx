@@ -301,6 +301,7 @@ export const PdfStudio: React.FC = () => {
 
     try {
       let result;
+      let formReport: Awaited<ReturnType<typeof fillPdfAcroForm>>['report'] | null = null;
       let outName = '';
 
       switch (activeSubTab) {
@@ -639,7 +640,9 @@ export const PdfStudio: React.FC = () => {
 
         case 'forms': {
           const fValues: Record<string, string> = { [formFieldName]: formFieldValue };
-          result = await fillPdfAcroForm(selectedFiles[0], fValues, flattenForm);
+          const formRes = await fillPdfAcroForm(selectedFiles[0], fValues, flattenForm);
+          result = formRes;
+          formReport = formRes.report;
           outName = generateSafeOutputFilename(
             selectedFiles[0].name,
             flattenForm ? 'forms_flattened' : 'forms_interactive',
@@ -681,11 +684,38 @@ export const PdfStudio: React.FC = () => {
             : undefined,
       });
 
-      showNotification(
-        language === 'bn'
-          ? 'পিডিএফ প্রসেসিং সফলভাবে সম্পন্ন হয়েছে!'
-          : 'PDF processed successfully!'
-      );
+      // A form fill can succeed in part: name the fields actually written instead of a blanket success.
+      if (formReport) {
+        const bits: string[] = [];
+        if (formReport.filled.length) {
+          bits.push(language === 'bn'
+            ? `${formReport.filled.length}টি ঘর পূরণ হয়েছে`
+            : `${formReport.filled.length} field(s) filled`);
+        }
+        if (formReport.missing.length) {
+          bits.push(language === 'bn'
+            ? `এই নামের ঘর ফাইলে নেই: ${formReport.missing.join(', ')}`
+            : `not in this file: ${formReport.missing.join(', ')}`);
+        }
+        if (formReport.skipped.length) {
+          bits.push(language === 'bn'
+            ? `বাদ পড়েছে: ${formReport.skipped.map((x) => x.field).join(', ')}`
+            : `skipped: ${formReport.skipped.map((x) => x.field).join(', ')}`);
+        }
+        if (formReport.embeddedBengaliFont) {
+          bits.push(language === 'bn' ? 'বাংলা দেখানোর জন্য ফন্ট যোগ করা হয়েছে' : 'a Bengali font was embedded so the text shows');
+        }
+        if (formReport.flattened) {
+          bits.push(language === 'bn' ? 'ফর্ম ফ্ল্যাটেন করা হয়েছে' : 'form flattened');
+        }
+        showNotification(bits.join(' · '));
+      } else {
+        showNotification(
+          language === 'bn'
+            ? 'পিডিএফ প্রসেসিং সফলভাবে সম্পন্ন হয়েছে!'
+            : 'PDF processed successfully!'
+        );
+      }
     } catch (err: any) {
       console.error(err);
       const errMsg = err.message || 'Operation failed';

@@ -1,4 +1,5 @@
 import { PDFDocument, degrees, PDFName, StandardFonts, rgb } from 'pdf-lib';
+import type { PDFFont } from 'pdf-lib';
 import pako from 'pako';
 import { validateFileInput } from '../utils/privacy';
 import { normalizeBengaliVisualToUnicode } from './directExportService';
@@ -424,56 +425,111 @@ export async function cropPdfPages(
   };
 }
 
+/** What filling a form actually did, so the caller can tell the person rather than guess. */
+export interface AcroFormFillReport {
+  filled: string[];
+  /** Field names asked for that the file does not have. */
+  missing: string[];
+  /** Field names the value did not suit, with the reason. */
+  skipped: { field: string; reason: string }[];
+  flattened: boolean;
+  /** True when a Bengali-capable font had to be embedded so the values would be visible. */
+  embeddedBengaliFont: boolean;
+}
+
+/** Decode the bundled base64 font without pulling in the PDF engine. */
+function base64ToFontBytes(b64: string): Uint8Array {
+  const bin = typeof atob === 'function' ? atob(b64) : Buffer.from(b64, 'base64').toString('binary');
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/** Any character outside Latin-1, which the PDF standard fonts cannot draw. */
+function needsUnicodeFont(text: string): boolean {
+  // eslint-disable-next-line no-control-regex
+  return /[^\u0000-\u00FF]/.test(text);
+}
+
 /**
  * Fills interactive AcroForm fields and optionally flattens for distribution.
+ *
+ * The standard PDF fonts cannot draw Bengali, so a value such as "রফিকুল ইসলাম" used to be stored in the
+ * field while the field itself appeared blank — the person got a file back that looked filled in and was not.
+ * When any value needs it, Noto Sans Bengali is embedded and the field appearances are rebuilt with it, which
+ * also lets flattening work. The report says what happened to each field, so nothing is claimed that the file
+ * does not contain.
  */
 export async function fillPdfAcroForm(
   file: File,
   fieldValues: Record<string, string | boolean>,
   flatten = false
-): Promise<PdfResult> {
+): Promise<PdfResult & { report: AcroFormFillReport }> {
   const val = validateFileInput(file);
   if (!val.isValid) throw new Error(val.error);
 
   const arrayBuffer = await file.arrayBuffer();
   const doc = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
   const form = doc.getForm();
+  const report: AcroFormFillReport = { filled: [], missing: [], skipped: [], flattened: false, embeddedBengaliFont: false };
 
-  if (form) {
-    for (const [fieldName, val] of Object.entries(fieldValues)) {
-      try {
-        const field = form.getFieldMaybe(fieldName);
-        if (field) {
-          if (typeof val === 'boolean') {
-            const checkBox = form.getCheckBox(fieldName);
-            if (val) checkBox.check();
-            else checkBox.uncheck();
-          } else {
-            const textField = form.getTextField(fieldName);
-            textField.setText(String(val));
-          }
-        }
-      } catch (_) {
-        // Field type mismatch, safely skip
-      }
+  if (!form || form.getFields().length === 0) {
+    throw new Error('This PDF has no interactive form fields to fill.');
+  }
+
+  const wantsUnicode = Object.values(fieldValues).some((v) => typeof v === 'string' && needsUnicodeFont(v));
+  let unicodeFont: PDFFont | undefined;
+  if (wantsUnicode) {
+    const { default: fontkit } = await import('@pdf-lib/fontkit');
+    // fontkit's Indic shaper is compiled with generators, which need this runtime present.
+    await import(/* @vite-ignore */ 'regenerator-runtime/runtime.js' as string);
+    const { NOTO_SANS_BENGALI_BASE64 } = await import('../assets/fonts/notoSansBengaliBase64');
+    doc.registerFontkit(fontkit);
+    unicodeFont = await doc.embedFont(base64ToFontBytes(NOTO_SANS_BENGALI_BASE64), { subset: true });
+    report.embeddedBengaliFont = true;
+  }
+
+  for (const [fieldName, value] of Object.entries(fieldValues)) {
+    const field = form.getFieldMaybe(fieldName);
+    if (!field) {
+      report.missing.push(fieldName);
+      continue;
     }
-
-    if (flatten) {
-      try {
-        form.flatten();
-      } catch (_) {
-        // Safe fallback for complex scripts / Unicode where standard fonts cannot WinAnsi encode
+    try {
+      if (typeof value === 'boolean') {
+        const checkBox = form.getCheckBox(fieldName);
+        if (value) checkBox.check();
+        else checkBox.uncheck();
+      } else {
+        const text = String(value);
+        const kind = field.constructor.name;
+        if (kind === 'PDFDropdown') form.getDropdown(fieldName).select(text);
+        else if (kind === 'PDFRadioGroup') form.getRadioGroup(fieldName).select(text);
+        else form.getTextField(fieldName).setText(text);
       }
+      report.filled.push(fieldName);
+    } catch (e) {
+      report.skipped.push({ field: fieldName, reason: (e as Error).message });
     }
   }
 
-  let savedBytes: Uint8Array;
-  try {
-    savedBytes = await doc.save();
-  } catch (_) {
-    // Fallback when field contains non-WinAnsi characters (e.g. Bengali Unicode)
-    savedBytes = await doc.save({ updateFieldAppearances: false });
+  // Rebuild the appearances with a font that can draw the values, so what is stored is what is shown.
+  if (unicodeFont) form.updateFieldAppearances(unicodeFont);
+
+  if (flatten) {
+    try {
+      form.flatten();
+      report.flattened = true;
+    } catch (e) {
+      throw new Error(
+        `The form was filled but could not be flattened: ${(e as Error).message}. ` +
+        'Download it without flattening, or fill it with Latin characters.'
+      );
+    }
   }
+
+  // Appearances are already correct above; asking pdf-lib to redo them here would use a standard font again.
+  const savedBytes = await doc.save({ updateFieldAppearances: false });
   const blob = new Blob([savedBytes as any], { type: 'application/pdf' });
 
   return {
@@ -481,6 +537,7 @@ export async function fillPdfAcroForm(
     originalSize: file.size,
     newSize: blob.size,
     pageCount: doc.getPageCount(),
+    report,
   };
 }
 
