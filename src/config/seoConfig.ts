@@ -7,6 +7,7 @@
  */
 
 import { ToolCategory } from '../types/workspace';
+import { PRO_PRICES, PRO_CURRENCY } from './plans';
 
 export interface SeoFaqItem {
   questionBn: string;
@@ -639,6 +640,22 @@ export const PUBLIC_ROUTES_SEO: Record<string, PublicRouteSeo> = {
 
 // ── Website pages: Free/Pro plans, desktop download, contact ──
 // (Sign in, Account and Admin pages are private: they are served with noindex and are not listed here.)
+
+/**
+ * The Pro prices written out for the search-engine text.
+ *
+ * Search engines and AI assistants do not run the page's JavaScript: they read the summary the server sends.
+ * That summary left the price out, so a search for the price found the page and still did not answer the
+ * question. The prices are read from PRO_PRICES rather than retyped, so one price change updates both.
+ */
+function proPriceLine(lang: 'bn' | 'en'): string {
+  const bnDigits = (n: number) => n.toLocaleString('bn-BD');
+  return PRO_PRICES.map((p) => {
+    const amount = lang === 'bn' ? bnDigits(p.amount) : p.amount.toLocaleString('en-US');
+    return `${PRO_CURRENCY}${amount} ${lang === 'bn' ? p.labelBn : p.labelEn}`;
+  }).join(lang === 'bn' ? ', ' : ', ');
+}
+
 PUBLIC_ROUTES_SEO['/pricing'] = {
   path: '/pricing',
   module: 'pricing',
@@ -648,8 +665,8 @@ PUBLIC_ROUTES_SEO['/pricing'] = {
   metaDescriptionEn: 'Compare MAISHAA WORKSPACE Free and Pro plans: AI limits, batch processing, PDF protection and the Windows desktop app.',
   h1Bn: 'ফ্রি ও প্রো প্ল্যানের তুলনা',
   h1En: 'Free and Pro Plans Compared',
-  summaryBn: 'অধিকাংশ টুল ফ্রি। এআই কমান্ড সেন্টার, ব্যাচ প্রসেসিং ও উন্নত পিডিএফ টুল এবং বেশি এআই সীমার জন্য প্রো কী ব্যবহার করুন।',
-  summaryEn: 'Most tools are free. Use a Pro key for the AI Command Center, batch processing, advanced PDF tools and higher AI limits.',
+  summaryBn: `অধিকাংশ টুল ফ্রি। এআই কমান্ড সেন্টার, ব্যাচ প্রসেসিং ও উন্নত পিডিএফ টুল এবং বেশি এআই সীমার জন্য প্রো কী ব্যবহার করুন। প্রো-এর দাম: ${proPriceLine('bn')}।`,
+  summaryEn: `Most tools are free. Use a Pro key for the AI Command Center, batch processing, advanced PDF tools and higher AI limits. Pro costs ${proPriceLine('en')}.`,
   instructionsBn: ['ফ্রি অ্যাকাউন্ট খুলুন।', 'Contact পেজ থেকে প্রো কী কেনার জন্য যোগাযোগ করুন।', 'Account পেজে কী বসিয়ে প্রো চালু করুন।'],
   instructionsEn: ['Create a free account.', 'Contact us to buy a Pro key.', 'Enter the key on the Account page to activate Pro.'],
   supportedFormats: ['Web', 'Windows'],
@@ -660,6 +677,12 @@ PUBLIC_ROUTES_SEO['/pricing'] = {
       answerBn: 'Contact পেজে মেসেজ দিন। পেমেন্ট নিশ্চিত হলে আমরা আপনাকে কী পাঠাব।',
       questionEn: 'How do I get a Pro key?',
       answerEn: 'Send a message from the Contact page. After payment is confirmed we send you a key.',
+    },
+    {
+      questionBn: 'প্রো-এর দাম কত?',
+      answerBn: `${proPriceLine('bn')}। অধিকাংশ টুল প্রো ছাড়াই ফ্রি।`,
+      questionEn: 'How much does Pro cost?',
+      answerEn: `${proPriceLine('en')}. Most tools are free without Pro.`,
     },
   ],
   relatedRoutes: ['/download', '/contact', '/'],

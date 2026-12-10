@@ -42,3 +42,23 @@ describe('Pro prices', () => {
     }
   });
 });
+
+describe('the price search engines see', () => {
+  it('names every term in both languages, so a price search is answered', async () => {
+    const { PUBLIC_ROUTES_SEO } = await import('../config/seoConfig');
+    const p = PUBLIC_ROUTES_SEO['/pricing'];
+    for (const price of PRO_PRICES) {
+      expect(p.summaryEn).toContain(String(price.amount.toLocaleString('en-US')));
+      expect(p.summaryBn).toContain(price.amount.toLocaleString('bn-BD'));
+    }
+  });
+
+  it('answers "how much does Pro cost" in the FAQ the server renders', async () => {
+    const { PUBLIC_ROUTES_SEO } = await import('../config/seoConfig');
+    const faq = PUBLIC_ROUTES_SEO['/pricing'].faqs;
+    const priced = faq.find((f) => /cost/i.test(f.questionEn));
+    expect(priced).toBeTruthy();
+    expect(priced!.answerEn).toContain('199');
+    expect(priced!.answerBn).toContain('১৯৯');
+  });
+});
