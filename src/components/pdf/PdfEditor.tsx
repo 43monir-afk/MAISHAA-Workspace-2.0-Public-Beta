@@ -19,6 +19,7 @@ import {
   ZoomOut,
   Search,
   LayoutGrid,
+  Keyboard,
   Download,
   Upload,
   RotateCw,
@@ -58,6 +59,36 @@ import {
 } from '../../services/pdfEditorService';
 import { validateFileInput } from '../../utils/privacy';
 import { downloadFileOnce } from '../../utils/downloadHelper';
+
+/** The letter that picks each tool. The handler and the shortcut sheet both read this, so they cannot drift. */
+export const TOOL_KEYS: Record<string, Tool> = {
+  v: 'select', t: 'text', w: 'whiteout', h: 'highlight', u: 'underline',
+  s: 'strike', d: 'draw', r: 'rect', o: 'ellipse', l: 'line', a: 'arrow', k: 'link',
+};
+
+/** The shortcut list, shown by pressing ?. Its tool rows are checked against TOOL_KEYS by a test. */
+export const SHORTCUTS: [string, string, string][] = [
+  ['V', 'বাছাই / লেখা এডিট', 'Select / edit text'],
+  ['T', 'লেখা', 'Text'],
+  ['W', 'সাদা বাক্স', 'White box'],
+  ['H', 'হাইলাইট', 'Highlight'],
+  ['U', 'আন্ডারলাইন', 'Underline'],
+  ['S', 'কাটা দাগ', 'Strikethrough'],
+  ['D', 'আঁকুন', 'Draw'],
+  ['R', 'বাক্স', 'Rectangle'],
+  ['O', 'বৃত্ত', 'Ellipse'],
+  ['L', 'রেখা', 'Line'],
+  ['A', 'তীর', 'Arrow'],
+  ['K', 'লিংক', 'Link'],
+  ['+ / −', 'বড় / ছোট করুন', 'Zoom in / out'],
+  ['0', 'জুম আগের মাপে', 'Reset zoom'],
+  ['Ctrl+Z', 'আগের অবস্থায়', 'Undo'],
+  ['Ctrl+Shift+Z', 'আবার করুন', 'Redo'],
+  ['Ctrl+D', 'নকল করুন', 'Duplicate'],
+  ['Delete', 'নির্বাচিত মুছুন', 'Delete selected'],
+  ['Esc', 'বাছাই ছাড়ুন', 'Clear selection'],
+  ['?', 'এই তালিকা', 'This list'],
+];
 
 type Tool =
   | 'select'
@@ -162,15 +193,34 @@ function FocusTextarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>)
   return <textarea ref={ref} {...props} />;
 }
 
+/**
+ * One page thumbnail, drawn only once it is scrolled into the panel. A long document would otherwise render
+ * every page the moment the panel opens, which on a phone costs seconds before anything can be touched.
+ */
 function PageThumb({ pdfDoc, pageNo, rotation }: { pdfDoc: any; pageNo: number; rotation: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const [near, setNear] = useState(false);
+
   useEffect(() => {
-    if (!ref.current || !pdfDoc) return;
+    const el = ref.current;
+    if (!el || near) return;
+    const io = new IntersectionObserver(
+      (entries) => { if (entries.some((en) => en.isIntersecting)) setNear(true); },
+      { rootMargin: '300px' },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [near]);
+
+  useEffect(() => {
+    if (!near || !ref.current || !pdfDoc) return;
     const h = renderPdfPage(pdfDoc, pageNo, ref.current, 0.22, 1);
     h.promise.catch(() => undefined);
     return () => h.cancel();
-  }, [pdfDoc, pageNo]);
-  return <canvas ref={ref} className="max-h-28 max-w-full bg-white rounded shadow" data-rotation={rotation} />;
+  }, [near, pdfDoc, pageNo]);
+
+  // The height keeps the list from jumping as thumbnails fill in.
+  return <canvas ref={ref} className="h-28 max-h-28 max-w-full bg-white rounded shadow" data-rotation={rotation} />;
 }
 
 interface PageViewProps {
@@ -634,6 +684,8 @@ export default function PdfEditor({ language, initialFile }: PdfEditorProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [pendingImage, setPendingImage] = useState<PendingImage | null>(null);
   const [panel, setPanel] = useState<'none' | 'find' | 'pages' | 'sign'>('none');
+  const [showKeys, setShowKeys] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
   const [signPng, setSignPng] = useState<Uint8Array | null>(null);
 
   const [textItems, setTextItems] = useState<Record<number, PageTextItem[]>>({});
@@ -779,7 +831,33 @@ export default function PdfEditor({ language, initialFile }: PdfEditorProps) {
 
   const selected = ops.find((o) => o.id === selectedId) || null;
 
-  // keyboard: delete / undo / redo
+  // Which page is on screen, so the thumbnail list can show where you are.
+  useEffect(() => {
+    if (!pages.length) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        const seen = entries.filter((en) => en.isIntersecting)
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+        if (seen) {
+          const n = Number((seen.target as HTMLElement).id.replace('pdfed-page-', ''));
+          if (n) setCurrentPage(n);
+        }
+      },
+      { root: scrollerRef.current, threshold: [0.25, 0.5, 0.75] },
+    );
+    pages.forEach((_, i) => {
+      const el = document.getElementById(`pdfed-page-${i + 1}`);
+      if (el) io.observe(el);
+    });
+    return () => io.disconnect();
+  }, [pages.length, scale]);
+
+  // Shortcuts need the tool picker and the duplicate action, both defined below, so they are reached through
+  // refs that are refreshed on every render.
+  const chooseToolRef = useRef<(t: Tool) => void>(() => {});
+  const duplicateRef = useRef<() => void>(() => {});
+
+  // keyboard: tools, zoom, delete, undo / redo, duplicate
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
@@ -794,10 +872,34 @@ export default function PdfEditor({ language, initialFile }: PdfEditorProps) {
       } else if (!typing && (e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
         e.preventDefault();
         removeOp(selectedId);
+      } else if ((e.ctrlKey || e.metaKey) && !typing && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        duplicateRef.current();
       } else if (e.key === 'Escape') {
         setEditingId(null);
         setSelectedId(null);
+        setShowKeys(false);
         if (tool !== 'select') setTool('select');
+      } else if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        // Single keys: one letter per tool, the usual zoom keys, and ? for the list itself.
+        const k = e.key;
+        const picked = TOOL_KEYS[k.toLowerCase()];
+        if (picked) {
+          e.preventDefault();
+          chooseToolRef.current(picked);
+        } else if (k === '+' || k === '=') {
+          e.preventDefault();
+          setScale((z) => Math.min(3, +(z + 0.2).toFixed(2)));
+        } else if (k === '-' || k === '_') {
+          e.preventDefault();
+          setScale((z) => Math.max(0.4, +(z - 0.2).toFixed(2)));
+        } else if (k === '0') {
+          e.preventDefault();
+          setScale(1.2);
+        } else if (k === '?') {
+          e.preventDefault();
+          setShowKeys((v) => !v);
+        }
       }
     };
     window.addEventListener('keydown', onKey);
@@ -813,6 +915,7 @@ export default function PdfEditor({ language, initialFile }: PdfEditorProps) {
     if (t === 'image' && !pendingImage) imageInput.current?.click();
     if (t !== 'image') setPendingImage(null);
   };
+  chooseToolRef.current = chooseTool;
 
   const changeColor = (c: string) => {
     setColor(c);
@@ -1051,6 +1154,118 @@ export default function PdfEditor({ language, initialFile }: PdfEditorProps) {
     );
   }
 
+  // ── properties of the selected item ──
+  // Each kind of item has its own handful of settings. Showing only the ones that item actually has keeps the
+  // panel honest: a control that appears here always does something.
+  const patchSelected = (patch: Partial<EditOp>) => {
+    if (!selected) return;
+    pushHistory();
+    updateOp(selected.id, patch);
+  };
+
+  const duplicateSelected = () => {
+    if (!selected) return;
+    pushHistory();
+    // A drawing is a list of points rather than a box, so it is nudged point by point.
+    const copy = (selected.kind === 'draw'
+      ? { ...selected, id: newOpId(), points: selected.points.map((pt) => ({ x: Math.min(1, pt.x + 0.02), y: Math.min(1, pt.y + 0.02) })) }
+      : { ...selected, id: newOpId(), x: Math.min(0.95, selected.x + 0.02), y: Math.min(0.95, selected.y + 0.02) }) as EditOp;
+    setOps((o) => [...o, copy]);
+    setSelectedId(copy.id);
+  };
+
+  const sendSelected = (to: 'front' | 'back') => {
+    if (!selected) return;
+    pushHistory();
+    setOps((o) => {
+      const rest = o.filter((x) => x.id !== selected.id);
+      return to === 'front' ? [...rest, selected] : [selected, ...rest];
+    });
+  };
+
+  const KIND_LABEL: Record<EditOp['kind'], [string, string]> = {
+    text: ['লেখা', 'Text'],
+    textEdit: ['বদলানো লেখা', 'Edited text'],
+    whiteout: ['সাদা বাক্স', 'White box'],
+    markup: ['দাগ', 'Markup'],
+    draw: ['আঁকা', 'Drawing'],
+    shape: ['আকৃতি', 'Shape'],
+    link: ['লিংক', 'Link'],
+    stamp: ['টিক/ক্রস', 'Stamp'],
+    image: ['ছবি', 'Image'],
+  };
+
+  duplicateRef.current = duplicateSelected;
+
+  const propRow = (label: string, control: React.ReactNode) => (
+    <label className="flex items-center justify-between gap-2">
+      <span className="text-slate-400">{label}</span>
+      {control}
+    </label>
+  );
+
+  const propertiesPanel = selected && (
+    <div className="space-y-2 text-[11px] text-slate-300">
+      <div className="flex items-center justify-between">
+        <h4 className="text-xs font-semibold text-white">{tr('নির্বাচিত জিনিসের সেটিং', 'Selected item')}</h4>
+        <span className="px-1.5 py-0.5 rounded bg-teal-500/15 text-teal-200 border border-teal-500/30">
+          {tr(KIND_LABEL[selected.kind][0], KIND_LABEL[selected.kind][1])}
+        </span>
+      </div>
+
+      {'color' in selected && typeof selected.color === 'string' && propRow(
+        tr('রং', 'Colour'),
+        <input type="color" value={selected.color} onChange={(e) => patchSelected({ color: e.target.value } as Partial<EditOp>)}
+          className="w-8 h-7 rounded border border-slate-700 bg-transparent" />
+      )}
+
+      {(selected.kind === 'text' || selected.kind === 'textEdit') && propRow(
+        tr('লেখার মাপ', 'Text size'),
+        <input type="number" min={4} max={200} value={selected.size}
+          onChange={(e) => patchSelected({ size: Math.min(200, Math.max(4, Number(e.target.value) || 4)) } as Partial<EditOp>)}
+          className="w-16 px-1.5 py-1 rounded bg-slate-950 border border-slate-700 text-slate-100" />
+      )}
+
+      {(selected.kind === 'draw' || selected.kind === 'shape') && propRow(
+        tr('রেখার মোটা', 'Line width'),
+        <input type="number" min={0.5} max={30} step={0.5} value={selected.width}
+          onChange={(e) => patchSelected({ width: Math.min(30, Math.max(0.5, Number(e.target.value) || 0.5)) } as Partial<EditOp>)}
+          className="w-16 px-1.5 py-1 rounded bg-slate-950 border border-slate-700 text-slate-100" />
+      )}
+
+      {selected.kind === 'shape' && propRow(
+        tr('ভেতরের রং', 'Fill'),
+        <span className="flex items-center gap-1.5">
+          <input type="color" value={selected.fill || '#ffffff'} onChange={(e) => patchSelected({ fill: e.target.value } as Partial<EditOp>)}
+            className="w-8 h-7 rounded border border-slate-700 bg-transparent" />
+          <button type="button" onClick={() => patchSelected({ fill: undefined } as Partial<EditOp>)}
+            className="px-1.5 py-1 rounded border border-slate-700 hover:bg-slate-800">{tr('ফাঁকা', 'None')}</button>
+        </span>
+      )}
+
+      {selected.kind === 'link' && (
+        <div className="space-y-1">
+          <span className="text-slate-400">{tr('ঠিকানা', 'Address')}</span>
+          <input type="url" value={selected.url} onChange={(e) => patchSelected({ url: e.target.value } as Partial<EditOp>)}
+            className="w-full px-2 py-1.5 rounded bg-slate-950 border border-slate-700 text-slate-100" />
+        </div>
+      )}
+
+      {'w' in selected && 'h' in selected && (
+        <p className="text-[10px] text-slate-500">
+          {tr('পাতার', 'Page')} {selected.page} · {Math.round((selected.w as number) * 100)}% × {Math.round((selected.h as number) * 100)}%
+        </p>
+      )}
+
+      <div className="grid grid-cols-2 gap-1.5 pt-1">
+        <button type="button" onClick={() => sendSelected('front')} className="px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 hover:bg-slate-800">{tr('সামনে আনুন', 'Bring to front')}</button>
+        <button type="button" onClick={() => sendSelected('back')} className="px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 hover:bg-slate-800">{tr('পিছনে পাঠান', 'Send to back')}</button>
+        <button type="button" onClick={duplicateSelected} className="px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 hover:bg-slate-800">{tr('নকল করুন', 'Duplicate')}</button>
+        <button type="button" onClick={() => removeOp(selected.id)} className="px-2 py-1.5 rounded-lg bg-red-500/15 text-red-300 border border-red-500/30 hover:bg-red-500/25">{tr('মুছুন', 'Delete')}</button>
+      </div>
+    </div>
+  );
+
   const styleRow = (
     <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-300">
       <label className="flex items-center gap-1.5">
@@ -1113,6 +1328,11 @@ export default function PdfEditor({ language, initialFile }: PdfEditorProps) {
             className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-[11px] border ${panel === 'find' ? 'bg-teal-500 text-slate-950 border-teal-400 font-bold' : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'}`}>
             <Search className="w-4 h-4" /> {tr('খুঁজুন ও বদলান', 'Find & Replace')}
           </button>
+          <button type="button" onClick={() => setShowKeys((v) => !v)} aria-pressed={showKeys}
+            title={tr('কীবোর্ড শর্টকাট (?)', 'Keyboard shortcuts (?)')}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-[11px] border ${showKeys ? 'bg-teal-500 text-slate-950 border-teal-400 font-bold' : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'}`}>
+            <Keyboard className="w-4 h-4" /> {tr('শর্টকাট', 'Shortcuts')}
+          </button>
           <button type="button" onClick={() => setPanel(panel === 'pages' ? 'none' : 'pages')} aria-pressed={panel === 'pages'}
             className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-[11px] border ${panel === 'pages' ? 'bg-teal-500 text-slate-950 border-teal-400 font-bold' : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'}`}>
             <LayoutGrid className="w-4 h-4" /> {tr('পৃষ্ঠাসমূহ', 'Pages')}
@@ -1131,6 +1351,24 @@ export default function PdfEditor({ language, initialFile }: PdfEditorProps) {
         {styleRow}
       </div>
 
+      {showKeys && (
+        <div className="rounded-xl border border-slate-700 bg-slate-900/80 p-3 text-[11px] text-slate-300">
+          <div className="flex items-center justify-between pb-2">
+            <h4 className="text-xs font-semibold text-white">{tr('কীবোর্ড শর্টকাট', 'Keyboard shortcuts')}</h4>
+            <button type="button" aria-label={tr('বন্ধ করুন', 'Close')} onClick={() => setShowKeys(false)}><X className="w-4 h-4" /></button>
+          </div>
+          <ul className="grid gap-x-6 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
+            {SHORTCUTS.map(([keys, bnLabel, enLabel]) => (
+              <li key={keys} className="flex items-center justify-between gap-3">
+                <span>{tr(bnLabel, enLabel)}</span>
+                <kbd className="px-1.5 py-0.5 rounded bg-slate-950 border border-slate-700 font-mono text-[10px] text-slate-200">{keys}</kbd>
+              </li>
+            ))}
+          </ul>
+          <p className="pt-2 text-[10px] text-slate-500">{tr('লেখার বাক্সে থাকলে শর্টকাট কাজ করে না, যাতে টাইপ করায় বাধা না পড়ে।', 'Shortcuts are off while you are typing in a box, so they never swallow a keystroke.')}</p>
+        </div>
+      )}
+
       {(error || notice) && (
         <div className={`flex items-start gap-2 rounded-xl border px-3 py-2 text-xs ${error ? 'border-red-500/30 bg-red-500/10 text-red-200' : 'border-teal-500/30 bg-teal-500/10 text-teal-100'}`} role={error ? 'alert' : 'status'}>
           {error && <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />}
@@ -1140,8 +1378,10 @@ export default function PdfEditor({ language, initialFile }: PdfEditorProps) {
       )}
 
       <div className="flex flex-col lg:flex-row gap-3 items-start">
-        {panel !== 'none' && (
+        {(panel !== 'none' || !!selected) && (
           <aside className="w-full lg:w-72 shrink-0 rounded-2xl border border-slate-800 bg-slate-900/60 p-3 space-y-3 max-h-[70vh] overflow-y-auto">
+            {propertiesPanel}
+            {propertiesPanel && panel !== 'none' && <hr className="border-slate-800" />}
             {panel === 'find' && (
               <div className="space-y-2 text-xs text-slate-300">
                 <h4 className="font-semibold text-white">{tr('খুঁজুন ও বদলান', 'Find & Replace')}</h4>
@@ -1178,12 +1418,12 @@ export default function PdfEditor({ language, initialFile }: PdfEditorProps) {
                 <h4 className="text-xs font-semibold text-white">{tr('পৃষ্ঠাসমূহ', 'Pages')} ({pages.length})</h4>
                 <p className="text-[11px] text-slate-500">{tr('পৃষ্ঠা বদলানোর আগে বাকি এডিট নিজে থেকেই প্রয়োগ হয়ে যায়।', 'Pending edits are applied automatically before a page change.')}</p>
                 {pages.map((pg, i) => (
-                  <div key={i} className="flex items-center gap-2 p-2 rounded-lg bg-slate-950/60 border border-slate-800">
+                  <div key={i} className={`flex items-center gap-2 p-2 rounded-lg bg-slate-950/60 border ${currentPage === i + 1 ? 'border-teal-400/70 ring-1 ring-teal-400/30' : 'border-slate-800'}`}>
                     <button type="button" onClick={() => goToPage(i + 1)} className="shrink-0" aria-label={`${tr('পৃষ্ঠা', 'Page')} ${i + 1}`}>
                       <PageThumb pdfDoc={pdfDoc} pageNo={i + 1} rotation={pg.rotation} />
                     </button>
                     <div className="flex flex-col gap-1 text-slate-300">
-                      <span className="text-[11px]">{i + 1}</span>
+                      <span className={`text-[11px] ${currentPage === i + 1 ? 'font-bold text-teal-300' : ''}`}>{i + 1}</span>
                       <div className="flex gap-1">
                         {iconBtn(() => runPageOp((b) => rotatePageBytes(b, i, -90)), RotateCcw, tr('বাঁয়ে ঘোরান', 'Rotate left'), busy)}
                         {iconBtn(() => runPageOp((b) => rotatePageBytes(b, i, 90)), RotateCw, tr('ডানে ঘোরান', 'Rotate right'), busy)}
