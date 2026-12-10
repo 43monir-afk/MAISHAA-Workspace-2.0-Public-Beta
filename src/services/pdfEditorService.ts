@@ -18,6 +18,7 @@ import { PDFDocument, PDFName, PDFString, StandardFonts, rgb, degrees, LineCapSt
 import * as pdfjsLib from 'pdfjs-dist';
 import { configurePdfJsWorker } from './pdfToImageService';
 import { hexToRgb } from './pdfService';
+import { PdfEngineDoc } from './pdfEngine';
 
 // ───────────────────────── Types ─────────────────────────
 
@@ -285,8 +286,31 @@ function renderTextToPng(text: string, sizePt: number, color: string, family: Fo
   return { bytes, width: widthPx / k, height: heightPx / k };
 }
 
+interface BengaliJob { page: number; text: string; x: number; y: number; size: number; color: [number, number, number] }
+
+/**
+ * Bake edits into a new PDF. Non-Latin text (Bengali) is drawn by the PDFium + HarfBuzz engine: correctly shaped
+ * and still searchable/copyable. If that engine cannot start, the older image-based drawing is used instead.
+ */
 export async function applyEdits(bytes: Uint8Array, ops: EditOp[]): Promise<Uint8Array> {
   if (ops.length === 0) return bytes;
+  const jobs: BengaliJob[] = [];
+  const first = await applyEditsCore(bytes, ops, jobs);
+  if (jobs.length === 0) return first;
+  try {
+    const eng = await PdfEngineDoc.open(first);
+    try {
+      for (const j of jobs) await eng.addBengaliText(j.page - 1, { text: j.text, x: j.x, y: j.y, size: j.size, color: j.color });
+      return eng.save();
+    } finally {
+      eng.close();
+    }
+  } catch {
+    return applyEditsCore(bytes, ops, null);
+  }
+}
+
+async function applyEditsCore(bytes: Uint8Array, ops: EditOp[], jobs: BengaliJob[] | null): Promise<Uint8Array> {
   const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
   const total = doc.getPageCount();
 
@@ -336,6 +360,15 @@ export async function applyEdits(bytes: Uint8Array, ops: EditOp[]): Promise<Uint
             size,
             font,
             color: col(color),
+          });
+        });
+      } else if (jobs) {
+        const c = hexToRgb(color);
+        text.split(/\r?\n/).forEach((line, i) => {
+          if (!line.trim()) return;
+          jobs.push({
+            page: op.page, text: line, x: X(xFrac),
+            y: topPt - size * (FIRST_BASELINE + LINE_HEIGHT * i), size, color: [c.r, c.g, c.b],
           });
         });
       } else {
