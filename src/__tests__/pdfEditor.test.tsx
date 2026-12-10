@@ -59,7 +59,7 @@ describe('text helpers', () => {
   });
 
   it('builds one textEdit per matching item and keeps its position', () => {
-    const item: PageTextItem = { id: 'p1i0', page: 1, str: 'Name: Rahim', x: 0.1, y: 0.2, w: 0.3, h: 0.04, baseline: 0.23, size: 12, family: 'sans' };
+    const item: PageTextItem = { id: 'p1i0', page: 1, str: 'Name: Rahim', x: 0.1, y: 0.2, w: 0.3, h: 0.04, baseline: 0.23, size: 12, family: 'sans', reliable: true };
     const other: PageTextItem = { ...item, id: 'p1i1', str: 'Address' };
     const ops = buildReplaceOps([item, other], 'Rahim', 'Karim', false);
     expect(ops).toHaveLength(1);

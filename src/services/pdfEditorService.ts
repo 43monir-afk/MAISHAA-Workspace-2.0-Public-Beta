@@ -66,6 +66,13 @@ export interface PageTextItem {
   /** font size in PDF points */
   size: number;
   family: FontFamilyKey;
+  /**
+   * False when the text could not be read back from the file with confidence: the file maps some glyphs to
+   * nothing (U+0000), or it stores the characters in the order they are drawn instead of the order they are
+   * typed, which happens with Bengali and other scripts that reorder vowel signs. Such a run must not be
+   * offered for editing, because the text shown would not be the text in the file.
+   */
+  reliable: boolean;
 }
 
 /** CSS line-height used by the on-screen preview and the export, so both agree. */
@@ -84,6 +91,28 @@ export function newOpId(): string {
 export function isLatinText(text: string): boolean {
   // eslint-disable-next-line no-control-regex
   return /^[\u0009\u000A\u000D -~ -ÿ]*$/.test(text);
+}
+
+/** Bengali letters a dependent sign is allowed to hang on. */
+const BENGALI_BASE = /[অ-হৎড়-য়ৰৱ]/;
+/** Dependent vowel signs, the virama and the length mark. */
+const BENGALI_MARK = /[া-ৌ্ৗ়]/;
+
+/**
+ * True when text read out of a PDF cannot be trusted to be what the file says.
+ * Two cases are caught: a glyph the file maps to nothing (U+0000), and a dependent sign standing where no
+ * typed text could put it (first character, or after a space or a Latin letter) — the sign of a file that
+ * stores Bengali in drawing order rather than typing order.
+ */
+export function isUnreadableText(str: string): boolean {
+  if (str.includes('\u0000')) return true;
+  for (let i = 0; i < str.length; i++) {
+    if (!BENGALI_MARK.test(str[i])) continue;
+    if (i === 0) return true;
+    const prev = str[i - 1];
+    if (!BENGALI_BASE.test(prev) && !BENGALI_MARK.test(prev)) return true;
+  }
+  return false;
 }
 
 export function escapeRegExp(s: string): string {
@@ -190,6 +219,42 @@ export function renderPdfPage(
   };
 }
 
+/**
+ * Many PDF writers cut one printed line into several text runs — one per word, or in Bengali one per glyph
+ * cluster. Joining the neighbours back into a line is what lets the editor show the whole line, cover the
+ * whole line and replace the whole line. Runs are joined only when they sit on the same baseline, at the same
+ * size, in the same font family, and close enough together to be the same line of text.
+ */
+function joinLineRuns(items: PageTextItem[], pageWidth: number): PageTextItem[] {
+  const out: PageTextItem[] = [];
+  for (const it of items) {
+    const prev = out[out.length - 1];
+    const gap = prev ? (it.x - (prev.x + prev.w)) * pageWidth : Infinity;
+    const sameLine =
+      prev &&
+      prev.family === it.family &&
+      Math.abs(prev.size - it.size) < 0.6 &&
+      Math.abs(prev.baseline - it.baseline) * it.size < 0.3 * it.size &&
+      gap > -0.6 * it.size &&
+      gap < 0.9 * it.size;
+    if (!sameLine) {
+      out.push({ ...it });
+      continue;
+    }
+    // A gap only means a space between Latin words. Bengali glyph clusters are drawn with gaps of their own
+    // and carry their real spaces inside the runs, so a guessed space there would corrupt a word.
+    const bengaliSide = /[ঀ-৿]$/.test(prev.str) || /^[ঀ-৿]/.test(it.str);
+    const needsSpace = !bengaliSide && gap > 0.18 * it.size && !/\s$/.test(prev.str) && !/^\s/.test(it.str);
+    prev.str += (needsSpace ? ' ' : '') + it.str;
+    const right = Math.max(prev.x + prev.w, it.x + it.w);
+    prev.w = Math.min(1, right - prev.x);
+    prev.h = Math.max(prev.h, it.h);
+    prev.y = Math.min(prev.y, it.y);
+  }
+  for (const it of out) it.reliable = !isUnreadableText(it.str);
+  return out;
+}
+
 /** Existing text of a page as clickable boxes. Rotated pages return nothing (they cannot be edited). */
 export async function extractPageTextItems(pdfDoc: any, pageNumber: number): Promise<PageTextItem[]> {
   const page = await pdfDoc.getPage(pageNumber);
@@ -221,9 +286,10 @@ export async function extractPageTextItems(pdfDoc: any, pageNumber: number): Pro
       baseline: clamp01(baselineY / vp.height),
       size,
       family,
+      reliable: true,
     });
   });
-  return out;
+  return joinLineRuns(out, vp.width);
 }
 
 // ───────────────────────── Find & replace ─────────────────────────

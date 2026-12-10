@@ -429,6 +429,17 @@ function PageView(p: PageViewProps) {
         {tool === 'select' && !locked && items?.map((it) => {
           const taken = ops.some((o) => o.kind === 'textEdit' && o.srcId === it.id);
           if (taken) return null;
+          if (!it.reliable) {
+            // The file does not say reliably what this text is, so editing it would write something else.
+            return (
+              <div
+                key={it.id}
+                title="এই লেখাটি ফাইল থেকে নির্ভুলভাবে পড়া যাচ্ছে না, তাই সরাসরি বদলানো যাবে না। সাদা বাক্স দিয়ে ঢেকে লেখা টুল দিয়ে নতুন করে লিখুন। (This text cannot be read back from the file reliably, so it cannot be edited directly. Cover it with the white box tool and retype it with the text tool.)"
+                className="absolute outline outline-1 outline-dashed outline-amber-400/60 hover:bg-amber-300/15 cursor-not-allowed"
+                style={{ left: `${it.x * 100}%`, top: `${it.y * 100}%`, width: `${it.w * 100}%`, height: `${it.h * 100}%` }}
+              />
+            );
+          }
           return (
             <div
               key={it.id}
@@ -1229,8 +1240,8 @@ export default function PdfEditor({ language, initialFile }: PdfEditorProps) {
         <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-400/80" />
         <span>
           {tr(
-            'ইংরেজি লেখা একই ফন্ট ও সাইজে রাখলে মূল লেখাই বদলে যায়। অন্য ক্ষেত্রে (সাদা বাক্স, ফন্ট বা সাইজ বদল) পুরোনো লেখা শুধু ঢাকা পড়ে, ফাইল থেকে মোছে না — কপি করলে পাওয়া যেতে পারে। স্থায়ীভাবে লুকাতে "তথ্য লুকান (Redact)" ব্যবহার করুন। ঘোরানো পৃষ্ঠায় এডিট করা যায় না।',
-            'English text keeps the same font and size, so the original text itself is changed. Otherwise (whiteout, or a changed font or size) the old text is only covered, not removed — it may still be copyable. To hide something permanently use Redact PDF. Rotated pages cannot be edited.'
+            'ইংরেজি লেখা একই ফন্ট ও সাইজে রাখলে মূল লেখাই বদলে যায়। অন্য ক্ষেত্রে (সাদা বাক্স, ফন্ট বা সাইজ বদল) পুরোনো লেখা শুধু ঢাকা পড়ে, ফাইল থেকে মোছে না — কপি করলে পাওয়া যেতে পারে। স্থায়ীভাবে লুকাতে "তথ্য লুকান (Redact)" ব্যবহার করুন। হলুদ ড্যাশ দেওয়া লেখা ফাইল থেকে নির্ভুলভাবে পড়া যাচ্ছে না (বাংলা PDF-এ এটি সাধারণ) — সেটি সরাসরি বদলানো যাবে না, সাদা বাক্স দিয়ে ঢেকে নতুন করে লিখুন। ঘোরানো পৃষ্ঠায় এডিট করা যায় না।',
+            'English text keeps the same font and size, so the original text itself is changed. Otherwise (whiteout, or a changed font or size) the old text is only covered, not removed — it may still be copyable. To hide something permanently use Redact PDF. Text with a dashed amber outline cannot be read back from the file reliably (common in Bengali PDFs) — it cannot be edited directly; cover it with the white box and retype it. Rotated pages cannot be edited.'
           )}
         </span>
       </p>
