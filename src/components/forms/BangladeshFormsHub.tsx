@@ -3,6 +3,7 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { FormCategory, FormTemplate, FormDraft } from '../../types/forms';
 import { FORM_CATEGORIES, SAMPLE_TEMPLATES } from '../../data/formTemplates';
 import { FormBuilder } from './FormBuilder';
+import { GOV_LINKS } from '../../data/govLinks';
 import {
   FileText,
   Search,
@@ -125,6 +126,33 @@ export const BangladeshFormsHub: React.FC = () => {
               </span>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Official government portals */}
+      <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4" data-testid="gov-links">
+        <h3 className="text-sm font-bold text-white">
+          {language === 'bn' ? 'সরকারি সেবার অফিসিয়াল লিংক' : 'Official government service links'}
+        </h3>
+        <p className="mt-1 text-[11px] text-slate-400 leading-relaxed">
+          {language === 'bn'
+            ? 'ব্যক্তিগত তথ্য দেওয়ার আগে ঠিকানার শেষে .gov.bd আছে কি না দেখে নিন। এগুলো সরকারের নিজস্ব সাইট, মায়িশার নয়।'
+            : 'Before entering personal details, check that the address ends in .gov.bd. These are government sites, not run by MAISHAA.'}
+        </p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          {GOV_LINKS.map((g) => (
+            <a
+              key={g.id}
+              href={g.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-xl border border-slate-700 hover:border-teal-500/60 hover:bg-slate-800/60 p-3 transition-colors"
+            >
+              <span className="block text-sm font-semibold text-slate-100">{language === 'bn' ? g.titleBn : g.titleEn}</span>
+              <span className="block mt-0.5 text-[11px] text-slate-400">{language === 'bn' ? g.descBn : g.descEn}</span>
+              <span className="block mt-1 text-[10px] font-mono text-teal-300">{new URL(g.url).hostname}</span>
+            </a>
+          ))}
         </div>
       </div>
 
