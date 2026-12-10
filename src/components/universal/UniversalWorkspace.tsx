@@ -1,8 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { SmartTaskBox } from '../smarttask/SmartTaskBox';
-import { Logo } from '../common/Logo';
-import { HomeBanner } from '../common/HomeBanner';
+import { HomeHero } from '../common/HomeHero';
 import { AdSlot } from '../common/AdSlot';
 import { ToolSeoGuide } from '../common/ToolSeoGuide';
 import {
@@ -327,60 +326,15 @@ export const UniversalWorkspace: React.FC = () => {
 
   return (
     <div className="flex-1 overflow-y-auto bg-[#eef2f7] text-[#0f172a] p-4 sm:p-6 lg:p-7 space-y-6 min-h-full font-sans">
-      {/* 1. Hero Showcase Banner Card (Exact Reference Look) */}
+      {/* 1. Hero: what this workspace is, and the two ways in */}
+      <HomeHero
+        language={language}
+        onStart={() => fileInputRef.current?.click()}
+        onBrowseTools={() => document.getElementById('all-tools')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+      />
+      {/* 2. Upload and quick create */}
       <div className="bg-white rounded-3xl p-5 sm:p-7 border border-slate-200/90 shadow-[0_4px_24px_-4px_rgba(15,23,42,0.06)] relative overflow-hidden">
-        {/* Welcome banner (tablet / desktop) */}
-        <HomeBanner className="hidden md:block pb-6 mb-6 border-b border-slate-100" />
-
-        {/* Top Showcase Banner (phones only: compact logo + title) */}
-        <div className="flex md:hidden flex-col lg:flex-row lg:items-center justify-between gap-6 pb-6 border-b border-slate-100">
-          {/* Left: Official Circular Emblem + Typography + 4 Pills */}
-          <div className="flex items-start sm:items-center gap-5 sm:gap-6 max-w-2xl">
-            <div className="relative shrink-0">
-              <Logo
-                variant="circular"
-                className="w-24 h-24 sm:w-28 md:w-32 sm:h-28 md:h-32 drop-shadow-xl hover:scale-[1.02] transition-transform duration-200"
-                size={128}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-baseline gap-2">
-                <h1 className="text-2xl sm:text-3xl font-black text-[#0a192f] tracking-tight leading-none">
-                  MAISHAA{' '}
-                  <span className="text-[#2563eb]">WORKSPACE</span>
-                </h1>
-              </div>
-
-              <p className="text-xs sm:text-sm font-semibold text-slate-500">
-                {language === 'bn' ? t.banglaSubline : 'One Workspace. Every Office Task.'}
-              </p>
-
-              {/* 4 Feature Badges from reference image */}
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold border border-emerald-200/80 shadow-2xs">
-                  <Check className="w-3.5 h-3.5 text-emerald-600" />
-                  Professional Tools
-                </span>
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-[11px] font-bold border border-blue-200/80 shadow-2xs">
-                  <Zap className="w-3.5 h-3.5 text-blue-600" />
-                  Fast &amp; Easy
-                </span>
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-50 text-teal-700 text-[11px] font-bold border border-teal-200/80 shadow-2xs">
-                  <ShieldCheck className="w-3.5 h-3.5 text-teal-600" />
-                  100% Private &amp; Secure
-                </span>
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold border border-slate-200/80 shadow-2xs">
-                  <Laptop className="w-3.5 h-3.5 text-slate-600" />
-                  Works on All Devices
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Bottom Upload & Quick Create Section */}
-        <div className="pt-5 space-y-3.5">
+        <div className="space-y-3.5">
           {/* Wide Horizontal Drag & drop upload box */}
           <div
             onDragOver={handleDragOver}
@@ -534,7 +488,7 @@ export const UniversalWorkspace: React.FC = () => {
       />
 
       {/* 2. "All Tools" Section (10 High-Gloss 3D Tool Cards Grid) */}
-      <div className="space-y-3.5">
+      <div id="all-tools" className="space-y-3.5">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-extrabold text-[#0f172a]">
             {language === 'bn' ? 'সকল টুল' : 'All Tools'}
