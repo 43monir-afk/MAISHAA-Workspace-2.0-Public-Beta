@@ -144,13 +144,13 @@ export const AdSlot: React.FC<AdSlotProps> = ({ placement, className = '' }) => 
       className={`relative w-full overflow-hidden transition-all duration-300 ${
         isSidebar
           ? 'rounded-xl border border-slate-800 bg-[#070e1c]/90 p-2 my-2'
-          : 'rounded-2xl border border-slate-200/90 bg-white/90 p-3 sm:p-4 my-4 shadow-2xs'
+          : 'rounded-2xl border border-white/10 bg-white/[0.04] p-3 sm:p-4 my-4 shadow-2xs'
       } ${className}`}
       style={{ minHeight: isSidebar ? '60px' : '90px' }}
       aria-label="Advertisement"
     >
       {/* Official Clear Label: Advertisement / বিজ্ঞাপন */}
-      <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-widest text-slate-400 select-none pb-1.5 border-b border-slate-100 dark:border-slate-800/60 mb-2">
+      <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-widest text-slate-400 select-none pb-1.5 border-b border-white/10 mb-2">
         <div className="flex items-center gap-1.5">
           <span className="w-1.5 h-1.5 rounded-full bg-teal-500/70" />
           <span>{activeSponsor ? 'Sponsored' : 'Advertisement'}</span>

@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* The site is dark by default: the dark variant follows the `dark` class on <html>, which index.html sets. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @layer base {
   :root {
     --font-sans: 'Hind Siliguri', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;

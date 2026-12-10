@@ -38,7 +38,7 @@ export const UserMenu: React.FC = () => {
         )}
         <button
           onClick={() => setActiveModule('signin')}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#0a192f] hover:bg-[#12284a] text-white text-xs font-bold transition-colors"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-teal-400 hover:bg-teal-300 text-[#06202b] text-xs font-bold transition-colors"
         >
           <LogIn className="w-3.5 h-3.5" />
           <span>{bn ? 'সাইন ইন' : 'Sign in'}</span>
@@ -63,32 +63,32 @@ export const UserMenu: React.FC = () => {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={bn ? 'অ্যাকাউন্ট মেনু' : 'Account menu'}
-        className="relative w-8 h-8 rounded-full bg-[#0a192f] text-white flex items-center justify-center font-bold text-xs shadow-xs ml-1"
+        className="relative w-8 h-8 rounded-full bg-teal-400 text-[#06202b] flex items-center justify-center font-bold text-xs shadow-xs ml-1"
       >
         {(user.name || user.email).charAt(0).toUpperCase()}
         {plan === 'pro' && <span className="absolute -bottom-1 -right-1 px-1 rounded bg-amber-400 text-slate-950 text-[8px] font-black leading-3">PRO</span>}
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 top-11 z-50 w-56 rounded-2xl border border-slate-200 bg-white shadow-2xl py-1.5 text-slate-800">
-          <div className="px-4 py-2.5 border-b border-slate-100">
+        <div role="menu" className="absolute right-0 top-11 z-50 w-56 rounded-2xl border border-white/10 bg-[#0b1b32]/95 backdrop-blur-xl shadow-2xl py-1.5 text-slate-200">
+          <div className="px-4 py-2.5 border-b border-white/10">
             <p className="text-sm font-bold truncate">{user.name}</p>
-            <p className="text-[11px] text-slate-500 truncate">{user.email}</p>
+            <p className="text-[11px] text-slate-400 truncate">{user.email}</p>
           </div>
-          <button role="menuitem" onClick={() => go('account')} className="w-full flex items-center gap-2.5 px-4 py-2 text-xs font-semibold hover:bg-slate-50">
-            <UserIcon className="w-4 h-4 text-slate-500" />{bn ? 'আমার অ্যাকাউন্ট' : 'My account'}
+          <button role="menuitem" onClick={() => go('account')} className="w-full flex items-center gap-2.5 px-4 py-2 text-xs font-semibold hover:bg-white/10">
+            <UserIcon className="w-4 h-4 text-slate-400" />{bn ? 'আমার অ্যাকাউন্ট' : 'My account'}
           </button>
           {plan === 'free' && (
-            <button role="menuitem" onClick={() => go('pricing')} className="w-full flex items-center gap-2.5 px-4 py-2 text-xs font-semibold hover:bg-slate-50">
+            <button role="menuitem" onClick={() => go('pricing')} className="w-full flex items-center gap-2.5 px-4 py-2 text-xs font-semibold hover:bg-white/10">
               <Crown className="w-4 h-4 text-amber-500" />{bn ? 'Pro প্ল্যান' : 'Upgrade to Pro'}
             </button>
           )}
           {isAdmin && (
-            <button role="menuitem" onClick={() => go('admin')} className="w-full flex items-center gap-2.5 px-4 py-2 text-xs font-semibold hover:bg-slate-50">
+            <button role="menuitem" onClick={() => go('admin')} className="w-full flex items-center gap-2.5 px-4 py-2 text-xs font-semibold hover:bg-white/10">
               <ShieldCheck className="w-4 h-4 text-teal-600" />{bn ? 'অ্যাডমিন প্যানেল' : 'Admin panel'}
             </button>
           )}
-          <button role="menuitem" onClick={() => go('contact')} className="w-full flex items-center gap-2.5 px-4 py-2 text-xs font-semibold hover:bg-slate-50">
-            <Settings className="w-4 h-4 text-slate-500" />{bn ? 'যোগাযোগ' : 'Contact support'}
+          <button role="menuitem" onClick={() => go('contact')} className="w-full flex items-center gap-2.5 px-4 py-2 text-xs font-semibold hover:bg-white/10">
+            <Settings className="w-4 h-4 text-slate-400" />{bn ? 'যোগাযোগ' : 'Contact support'}
           </button>
           <button
             role="menuitem"
@@ -97,7 +97,7 @@ export const UserMenu: React.FC = () => {
               await logout();
               setActiveModule('universal');
             }}
-            className="w-full flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 border-t border-slate-100 mt-1"
+            className="w-full flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-400/15 border-t border-white/10 mt-1"
           >
             <LogOut className="w-4 h-4" />{bn ? 'সাইন আউট' : 'Sign out'}
           </button>
