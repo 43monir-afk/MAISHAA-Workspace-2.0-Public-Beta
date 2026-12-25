@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 /**
  * MAISHAA WORKSPACE — Advertisements, SEO Visibility & Public Routes Test Suite
  */
@@ -124,6 +125,14 @@ describe('MAISHAA WORKSPACE Advertisements & SEO Visibility', () => {
       expect(rendered).toContain('<meta property="og:url" content="https://workspace.maishaa.bd/pdf-studio/compress" />');
       expect(rendered).toContain('application/ld+json');
       expect(rendered).toContain('id="seo-prerender-summary"');
+    });
+
+    it('leaves exactly one canonical address on a tool page of the real index.html', () => {
+      const html = injectSeoMetadata(readFileSync('index.html', 'utf8'), '/pdf-studio/merge');
+      expect(html.match(/rel="canonical"/g)).toHaveLength(1);
+      expect(html).toContain('<link rel="canonical" href="https://workspace.maishaa.bd/pdf-studio/merge" />');
+      expect(html.match(/property="og:url"/g)).toHaveLength(1);
+      expect(html).toContain('og:image');
     });
 
     it('falls back to homepage metadata for root path', () => {

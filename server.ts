@@ -940,6 +940,12 @@ export function injectSeoMetadata(rawHtml: string, reqPath: string): string {
     `<meta name="description" content="${seo.metaDescriptionBn}" />`
   );
 
+  // index.html carries the home page's own address and cards. Left in place, every tool page would
+  // tell search engines "the real page is the home page", so they go before this page's are added.
+  html = html
+    .replace(/\s*<link\s+rel=["']canonical["'][^>]*>/gi, '')
+    .replace(/\s*<meta\s+(?:property|name)=["'](?:og:(?:title|description|type|url|site_name)|twitter:(?:card|title|description))["'][^>]*>/gi, '');
+
   // Replace/Inject Canonical & Social Cards in <head>
   const tagsToInject = `
     <link rel="canonical" href="${canonicalUrl}" />
